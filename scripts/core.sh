@@ -6,7 +6,8 @@
 #   start [ID ...]       arranca o bootstrapper (se ainda não estiver a correr) e os nós (todos, ou só os indicados)
 #   stop [ID ...]        termina os nós com "sair" (sem IDs: todos e o bootstrapper)
 #   status               mostra que processos estão a correr
-#   cmd <ID> <comando>   envia vizinhos|metricas|candidatos|sair ao nó e mostra a resposta
+#   cmd <ID> <comando>   envia um comando ao nó (vizinhos|metricas|candidatos|rotas|sair, ou com fluxo:
+#                        "ativar O1/filmeA", "desativar O1/filmeA", "ping O1/filmeA") e mostra a resposta
 #   crash <ID>           kill -9: falha com fecho do TCP (deteção imediata)
 #   freeze <ID>          kill -STOP: falha silenciosa (deteção pelos probes em cerca de 3 s)
 #   unfreeze <ID>        kill -CONT
@@ -137,7 +138,7 @@ case "$CMD" in
     start)
         IDS=${*:-$ALL_IDS}
         if ! running bootstrapper; then
-            if [ $# -eq 0 ]; then rm -f logs/*.log logs/*.out; fi   # arranque completo: logs limpos
+            if [ $# -eq 0 ]; then rm -f logs/*.log logs/*.out logs/estado/*.json; fi   # arranque completo: logs e estados limpos
             wait_routes
             launch bootstrapper "$BOOT_NODE" -m ott.bootstrapper "$CONFIG"
         fi

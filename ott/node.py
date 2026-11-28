@@ -2,7 +2,7 @@
 
 Uso: python3 -m ott.node <ID> <ip_bootstrapper> [--bind <ip>] [--server --streams nome=ficheiro,...] [--client]
 
-Comandos no terminal: "vizinhos" mostra o estado; "metricas" mostra as métricas por vizinho; "candidatos" mostra os candidatos de reparação; "sair" termina (Ctrl+C também).
+Comandos no terminal: "vizinhos" mostra o estado; "metricas" mostra as métricas por vizinho; "candidatos" mostra os candidatos de reparação; "rotas" mostra as rotas e os candidatos de cada servidor; "ativar <fluxo>" / "desativar <fluxo>" pedem / largam um fluxo (ex.: O1/filmeA) para o cliente local; "ping <fluxo>" (só no servidor) envia um PING pela árvore ativa; "sair" termina (Ctrl+C também).
 """
 
 import argparse
@@ -17,8 +17,9 @@ from ott.metrics import ProbeService, metrics_text
 from ott.neighbors import NeighborManager
 from ott.protocol import control
 from ott.repair import OverlayRepair, candidates_text
-from ott.routing import FLOW_SEPARATOR, RoutingService
+from ott.routing import FLOW_SEPARATOR, RoutingService, routes_text
 from ott.scheduler import Scheduler
+from ott.snapshot import build_snapshot, write_snapshot
 from ott.state import NodeState
 from ott.transport.base import TransportError
 from ott.transport.tcp import TcpTransport
@@ -118,12 +119,21 @@ class Node:
         # 5. Tarefas periódicas
         self.scheduler.add_periodic("religar", config.RECONNECT_INTERVAL, self.neighbors.reconnect_static)
         self.scheduler.add_periodic("estado", config.STATE_DUMP_INTERVAL, self._dump_state)
+        self.scheduler.add_periodic("snapshot", config.SNAPSHOT_INTERVAL, self._write_snapshot)
         self.scheduler.start()
 
     def _dump_state(self):
         self.logger.info(self.state.snapshot())
         self.logger.info(metrics_text(self.state))
         self.logger.info(candidates_text(self.state))
+        self.logger.info(routes_text(self.state))
+
+    def _write_snapshot(self, stopped=False):
+        """Estado em logs/estado/<ID>.json para o visualizador (só disco). Uma falha não afeta o nó."""
+        try:
+            write_snapshot(build_snapshot(self.state, stopped=stopped))
+        except OSError as e:
+            self.logger.warning(f"não foi possível escrever o estado para o visualizador: {e}")
 
     def stop(self):
         self.logger.info("a terminar")
@@ -131,13 +141,21 @@ class Node:
         self.scheduler.stop()
         self.neighbors.stop()
         self.probes.stop()
+        self._write_snapshot(stopped=True)      # o visualizador mostra logo o nó como parado
         self.logger.info("terminado")
 
     def command_loop(self):
         """Interface no terminal (thread própria)."""
+        flow_commands = {"ativar": self.routing.activate_local, "desativar": self.routing.deactivate_local,
+                         "ping": self.routing.start_ping}
         for line in sys.stdin:
-            command = line.strip()
-            if command == "vizinhos":
+            command, _, argument = line.strip().partition(" ")
+            argument = argument.strip()
+            if command in flow_commands and argument:
+                print(flow_commands[command](argument), flush=True)
+            elif command == "rotas":
+                print(routes_text(self.state), flush=True)
+            elif command == "vizinhos":
                 print(self.state.snapshot(), flush=True)
             elif command == "metricas":
                 print(metrics_text(self.state), flush=True)
@@ -147,7 +165,8 @@ class Node:
                 self.stop_event.set()
                 return
             elif command:
-                print("comandos: vizinhos | metricas | candidatos | sair", flush=True)
+                print("comandos: vizinhos | metricas | candidatos | rotas | ativar <fluxo> | "
+                      "desativar <fluxo> | ping <fluxo> | sair", flush=True)
         # stdin fechado (ex.: nó lançado em segundo plano no CORE): o nó continua a correr
 
     def run(self):
