@@ -65,6 +65,7 @@ REPAIR_RETRY_INTERVAL = 5.0       # s: intervalo entre tentativas de reparação
 # --- Encaminhamento ---
 ANNOUNCE_INTERVAL = 2.0          # s: período dos ANNOUNCE gerados por cada servidor
 SERVER_EXPIRY = 6.0              # s: candidato sem atualização durante este tempo é removido
+EXPIRY_CHECK_INTERVAL = 1.0      # s: período da verificação dos candidatos expirados
 STABILIZATION_WINDOW = 0.2       # s: espera após um (epoch, seq) novo antes de mudar uma rota ativa
 HYSTERESIS = 0.2                 # melhoria relativa mínima para mudar uma rota ativa (20%)
 HYSTERESIS_ABS = 2.0             # ms: melhoria absoluta mínima para mudar uma rota ativa
