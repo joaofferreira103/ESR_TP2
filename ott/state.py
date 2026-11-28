@@ -12,6 +12,8 @@ Regras de concorrência:
 import threading
 import time
 
+from ott.routing import RoutingTable
+
 
 class Neighbor:
     """Um vizinho overlay e o seu canal de controlo (None enquanto a ligação de saída não está feita)."""
@@ -54,17 +56,9 @@ class NodeState:
         # Grau de cada vizinho "up", segundo a última NEIGHBOR_LIST que ele próprio enviou (ott.repair)
         self.neighbor_degrees = {}
 
-        # Gancho para a Fase 3 (encaminhamento):
-        # candidates[servidor][vizinho] = {"epoch", "seq", "last_seen",
-        #     "streams": {stream: {"cost", "hops", "active", "via"}}}
-        # o que cada vizinho anunciou, com o custo do link já somado.
-        self.candidates = {}
-
-        # Gancho para a Fase 4 (ativação e plano de dados):
-        # flows[fluxo] = {"upstream", "new_upstream" (só durante make-before-break),
-        #     "destinations": {vizinho ou "local": instante_expiração},
-        #     "state": "inactive" | "active"}
-        self.flows = {}
+        # Encaminhamento (ott.routing): rondas, candidatos e rotas por fluxo. Na Fase 4, as rotas
+        # ganham os Destinos e o Estado (ativação).
+        self.routing = RoutingTable(node_id)
 
     def add_neighbor(self, neighbor):
         """Adiciona um vizinho. Devolve False se já existir um com o mesmo id (quem chama decide)."""

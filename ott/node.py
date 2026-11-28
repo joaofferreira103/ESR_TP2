@@ -17,6 +17,7 @@ from ott.metrics import ProbeService, metrics_text
 from ott.neighbors import NeighborManager
 from ott.protocol import control
 from ott.repair import OverlayRepair, candidates_text
+from ott.routing import FLOW_SEPARATOR, RoutingService
 from ott.scheduler import Scheduler
 from ott.state import NodeState
 from ott.transport.base import TransportError
@@ -45,6 +46,7 @@ class Node:
         self.probes = ProbeService(self.state, self.neighbors, self.scheduler, self.logger, bind_ip)
         self.repair = OverlayRepair(self.state, self.neighbors, self.scheduler, self.logger,
                                     self._rebootstrap, bind_ip)
+        self.routing = RoutingService(self.state, self.neighbors, self.scheduler, self.logger)
         self.stop_event = threading.Event()
 
     def register(self):
@@ -105,6 +107,7 @@ class Node:
         # 3. Probes e listener de controlo (probes primeiro: um vizinho novo tem logo quem lhe responda)
         self.probes.start()
         self.repair.start()
+        self.routing.start()
         self.neighbors.start()
 
         # 4. Primeira tentativa de ligação a todos os vizinhos estáticos
@@ -158,15 +161,42 @@ class Node:
             self.stop()
 
 
+def parse_streams(text):
+    """Lê a opção --streams ("filmeA=videos/a.Mjpeg,filmeB=videos/b.Mjpeg") para {nome: ficheiro}.
+
+    Lança ValueError se estiver vazia ou mal formada: nome ou ficheiro vazios, nome com "/"
+    (o nome do fluxo é "servidor/stream") ou nomes repetidos.
+    """
+    streams = {}
+    for item in text.split(","):
+        name, sep, path = (part.strip() for part in item.partition("="))
+        if not sep or not name or not path:
+            raise ValueError(f"stream mal formada: {item.strip()!r} (esperado nome=ficheiro)")
+        if FLOW_SEPARATOR in name:
+            raise ValueError(f"nome de stream com '{FLOW_SEPARATOR}': {name}")
+        if name in streams:
+            raise ValueError(f"stream repetida: {name}")
+        streams[name] = path
+    return streams
+
+
 def main():
     parser = argparse.ArgumentParser(description="Nó do overlay OTT")
     parser.add_argument("id", help="ID do nó (ex.: O1)")
     parser.add_argument("bootstrapper", help="IP do bootstrapper")
     parser.add_argument("--bind", default=config.ANY_IP, help="IP local a usar (por omissão 0.0.0.0)")
-    parser.add_argument("--server", action="store_true", help="papel servidor (Fase 5)")
-    parser.add_argument("--streams", default="", help="streams do servidor: nome=ficheiro,... (Fase 5)")
+    parser.add_argument("--server", action="store_true", help="papel servidor: anuncia as streams de --streams")
+    parser.add_argument("--streams", default="", help="streams do servidor: nome=ficheiro,... (obrigatório com --server)")
     parser.add_argument("--client", action="store_true", help="papel cliente (Fase 5)")
     args = parser.parse_args()
+    streams = None
+    if args.server != bool(args.streams):
+        parser.error("--server e --streams usam-se sempre juntos")
+    if args.server:
+        try:
+            streams = parse_streams(args.streams)
+        except ValueError as e:
+            parser.error(f"--streams: {e}")
 
     # Um processo lançado em background por um script (cmd &) começa com o SIGINT ignorado:
     # repor o comportamento normal (KeyboardInterrupt) para Ctrl+C e kill -INT terminarem de
@@ -175,8 +205,8 @@ def main():
     signal.signal(signal.SIGINT, signal.default_int_handler)
 
     node = Node(args.id, args.bootstrapper, args.bind)
-    if args.server or args.streams:
-        node.logger.info("opções --server/--streams aceites, mas o papel servidor fica para a Fase 5")
+    if streams is not None:
+        node.routing.set_server(streams)
     if args.client:
         node.logger.info("opção --client aceite, mas o papel cliente fica para a Fase 5")
     node.run()
