@@ -109,7 +109,7 @@ Testada com `python3 -m unittest discover -s tests`, com o cenário 2 em local e
 
 **Erro 8** (encontrado no reteste R6): quando o O6 voltou, o O7 e o O10 fecharam as arestas dinâmicas antes de o O4 e o O5 se religarem ao O6, e {O6, O7, O10} ficaram 3,3 s numa ilha. Corrigido: a saída de um vizinho dispara logo uma nova tentativa aos vizinhos estáticos em falta. Confirmado no CORE (R6b): a ilha passou de 3,3 s para 7 ms.
 
-Fica para a Fase 3: histerese na troca de rota (erros 6 e 7) e a deteção de partições pela ausência de `ANNOUNCE` (erro 1).
+Histerese na troca de rota (erros 6 e 7): feita, ver abaixo. Fica em aberto a deteção de partições pela ausência de `ANNOUNCE` (erro 1).
 
 **Sugestão em aberto (a decidir na Fase 3):** no reteste R3, a perda acertou na média (19%), mas oscila ±4 pontos, por isso o custo de um link com perda varia entre 13 e 28 ms. Quando houver rotas, ver se a histerese chega para isto. Se não chegar, aumentar `LOSS_WINDOW` de 100 para 250 probes (cerca de 50 s, ±2,5 pontos, mas reage mais devagar) ou suavizar o custo com uma média móvel. Detalhes em `docs/erros_testes.md`, no erro 6.
 
@@ -118,6 +118,30 @@ O que foi feito antes destes testes:
 - Deteção de falhas também sem fecho da ligação TCP (3 s sem resposta aos probes).
 - Gossip de vizinhos e autorreparação: só se cria uma aresta nova quando um nó fica isolado.
 - Comunicação de controlo atrás de uma camada abstrata (`ott/transport/`), com TCP como implementação atual.
+
+## Árvores de distribuição (Fases 3 e 4, plano de controlo)
+
+Detalhes e decisões em `docs/arvores.md`. Em resumo:
+- ANNOUNCE por flooding (rondas epoch/seq), tabela de candidatos e escolha da Origem por fluxo; um vizinho novo recebe logo os anúncios atuais; candidatos expiram aos 6 s.
+- Ativação por soft state: `ACTIVATE` sobe pelas Origens só até ao primeiro nó já ativo (é aí que os ramos se juntam), renovação de 2 em 2 s, Destinos expiram aos 6 s, `DEACTIVATE` poda o ramo.
+- Rotas ativas: janela de estabilização de 200 ms e histerese de 20% e 2 ms; failover imediato quando a Origem cai ou deixa de ser válida; um Destino nunca é escolhido como Origem.
+- PING pela árvore ativa, com RPF e TTL, com o caminho no log.
+- Comandos no nó: `rotas`, `ativar <fluxo>`, `desativar <fluxo>`, `ping <fluxo>`. No CORE: `CONFIG=configs/core_arvores.json` (O1 servidor).
+
+Falta: o plano de dados (UDP com RPF) e o make-before-break com dados.
+
+## Visualizador
+
+Cada nó escreve o seu estado em `logs/estado/<ID>.json` de 1 em 1 s (vizinhos, métricas e custo de cada link, rotas e árvore). Só escreve em disco, por isso não acrescenta tráfego à rede. O visualizador lê esses ficheiros e desenha o grafo:
+- os nós nas posições da topologia do CORE;
+- o custo de cada aresta, junto ao nó que o mediu;
+- a árvore ativa do fluxo escolhido (setas azuis grossas) e as Origens das rotas inativas (tracejado).
+
+Na VM, a partir da raiz do projeto e fora dos nós do CORE:
+
+    python3 -m ott.viewer --config configs/core_arvores.json
+
+Depois abre-se http://localhost:8080 no browser da VM. Clicar num nó mostra as métricas por vizinho e as rotas.
 
 ## Estado da Fase 1
 

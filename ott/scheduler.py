@@ -34,6 +34,12 @@ class Scheduler:
             self._tasks.append(_Task(name, interval, func, time.monotonic() + interval))
             self._cond.notify()  # a nova tarefa pode ser a próxima a correr
 
+    def call_later(self, name, delay, func):
+        """Regista func() para correr uma única vez, daqui a delay segundos (ex.: reavaliar uma rota)."""
+        with self._cond:
+            self._tasks.append(_Task(name, None, func, time.monotonic() + delay))
+            self._cond.notify()
+
     def start(self):
         self._running = True
         self._thread = threading.Thread(target=self._loop, name="scheduler", daemon=True)
@@ -67,6 +73,10 @@ class Scheduler:
             task.func()
         except Exception:
             self.logger.exception(f"erro na tarefa periódica '{task.name}'")
+        if task.interval is None:   # tarefa de uma só vez (call_later): sai da lista
+            with self._cond:
+                self._tasks.remove(task)
+            return
         # Ritmo fixo (next_run += interval) para não acumular desvio; se a tarefa se atrasou
         # mais do que um intervalo, salta as execuções perdidas em vez de as fazer todas seguidas
         with self._cond:

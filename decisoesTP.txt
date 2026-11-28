@@ -39,7 +39,7 @@ Prevenção de loops (sem path).
 O flooding termina, porque para cada seq um nó só reenvia quando o custo melhora estritamente. Como os custos dos links são positivos, uma cópia que dá a volta a um ciclo chega sempre com custo maior e é descartada.
 As rotas não formam ciclos, porque a Origem de cada nó tem sempre custo estritamente menor. Isto só é verdade porque cada nó anuncia o custo do caminho que realmente usa (nunca o de um caminho que não usa), nunca escolhe como upstream um vizinho que esteja nos Destinos desse fluxo, e ignora candidatos cujo via é ele próprio. Seguindo as Origens, o custo desce até ao servidor, e o resultado é uma árvore.
 Não há count-to-infinity, porque só o servidor gera números de sequência novos e a informação antiga é sempre descartada.
-Limitação: durante a transição entre dois seq podem existir ciclos momentâneos. São mitigados com verificação RPF (um nó só aceita dados de um fluxo vindos do seu upstream, identificado pelo ID do emissor no cabeçalho) e com um TTL nos pacotes de dados e no ACTIVATE.
+Limitação: durante a transição entre dois seq podem existir ciclos momentâneos. São mitigados com verificação RPF (um nó só aceita dados de um fluxo vindos do seu upstream, identificado pelo ID do emissor no cabeçalho) e com um TTL nos pacotes de dados e no PING. O ACTIVATE dispensa o TTL: só vai um salto, e um nó só o propaga quando o fluxo passa de inativo a ativo, por isso uma cadeia de ativações para no primeiro nó já ativo, mesmo num ciclo (docs/arvores.md, A6).
 
 Ativação: As rotas começam inativas. Um cliente envia ACTIVATE {fluxo} na direção da origem, seguindo a Origem definida em cada nó. Cada nó acrescenta o pedinte à lista de Destinos desse fluxo. O nó só encaminha o ACTIVATE para cima se ainda não estivesse a receber esse fluxo; é assim que a árvore de distribuição se forma.
 Estado temporário (soft state). As ativações são renovadas periodicamente e os destinos expiram se não houver renovação. Cada nó renova o seu próprio upstream de forma independente enquanto tiver Destinos (não propaga as renovações que recebe). Isto dispensa um procedimento rigoroso de encerramento (teardown) e lida automaticamente com falhas (crashes). Um DEACTIVATE explícito pode ser usado como otimização.
@@ -177,8 +177,8 @@ REGISTER {} -> NEIGHBORS {"neighbors": [{"id", "ip"}]} | ERROR {"reason"}   (Fas
 HELLO {} ou {"dynamic": true} (aresta criada por uma reparação) -> HELLO_ACK {} | HELLO_REJECT {"reason": "full" | "duplicate"}; depois do HELLO_ACK, quem iniciou envia HELLO_CONFIRM {} e só então os dois lados ficam "up" (quem aceitou espera no máximo HELLO_TIMEOUT)   (Fase 1)
 LEAVE {}   (Fase 1)
 ANNOUNCE {"server", "epoch", "seq", "streams": {"<stream>": {"cost", "hops", "active", "via"}}}   (Fase 3)
-PING {"server", "flow", "ping_id"}   (Fase 3)
-ACTIVATE {"flow"} / DEACTIVATE {"flow"}   (Fase 4)
+PING {"server", "flow", "ping_id", "ttl", "path"}: segue os Destinos a partir do servidor; só é aceite se vier da Origem do fluxo (RPF); path acumula o caminho, só para diagnóstico   (Fase 3)
+ACTIVATE {"flow"} / DEACTIVATE {"flow"}: um salto de cada vez, sem TTL (ver docs/arvores.md, A6)   (Fase 4)
 NEIGHBOR_LIST {"neighbors": [{"id", "ip", "degree"}]}, enviada a cada vizinho periodicamente, quando um vizinho fica "up" e quando o grau de um vizinho muda; degree é null se ainda for desconhecido (Fase 2)
 Probes (UDP 5002, um JSON por datagrama, com os campos comuns): PROBE {"seq", "ts"} / PROBE_REPLY {"seq", "ts"}   (Fase 2); PROBE_PAIR {"pair_id", "idx" (0 ou 1), "pad"} — dois seguidos, com tamanho total PAIR_SIZE, para estimar a capacidade (Fase 2). Um nó responde a PROBE de qualquer nó, mesmo que não seja vizinho (necessário para medir candidatos na reparação)
 

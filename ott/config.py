@@ -80,3 +80,7 @@ CLIENT_BUFFER_FRAMES = 5         # quadros: tamanho do buffer de reprodução (~
 
 # --- Diagnóstico ---
 STATE_DUMP_INTERVAL = 10.0       # s: período de escrita do estado completo do nó no log
+SNAPSHOT_DIR = "logs/estado"     # pasta dos ficheiros <ID>.json lidos pelo visualizador (ott.viewer)
+SNAPSHOT_INTERVAL = 1.0          # s: período de escrita do estado do nó em JSON (só disco, nada na rede)
+SNAPSHOT_STALE = 3.0             # s: o visualizador mostra como "em baixo" um nó sem escrever há mais do que isto
+VIEWER_PORT = 8080               # porta HTTP do visualizador (só localhost)

@@ -375,11 +375,18 @@ class _FakeNeighbors:
 
     def __init__(self):
         self.sent = []      # (vizinho, mensagem)
-
         self.handlers = {}
+        self.up_listeners = []
+        self.down_listeners = []
 
     def register_handler(self, msg_type, func):
         self.handlers[msg_type] = func
+
+    def add_up_listener(self, func):
+        self.up_listeners.append(func)
+
+    def add_down_listener(self, func):
+        self.down_listeners.append(func)
 
     def send_to(self, neighbor_id, msg):
         self.sent.append((neighbor_id, msg))

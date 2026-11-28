@@ -56,8 +56,8 @@ class NodeState:
         # Grau de cada vizinho "up", segundo a última NEIGHBOR_LIST que ele próprio enviou (ott.repair)
         self.neighbor_degrees = {}
 
-        # Encaminhamento (ott.routing): rondas, candidatos e rotas por fluxo. Na Fase 4, as rotas
-        # ganham os Destinos e o Estado (ativação).
+        # Encaminhamento e árvore de distribuição (ott.routing): rondas, candidatos e, por fluxo,
+        # a rota com a Origem, os Destinos e o Estado (ativação por soft state).
         self.routing = RoutingTable(node_id)
 
     def add_neighbor(self, neighbor):
