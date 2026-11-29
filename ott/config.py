@@ -75,6 +75,12 @@ TREE_MARGIN = 0.3                # Extra adiado: custo extra relativo aceite par
 REFRESH_INTERVAL = 2.0           # s: período de renovação dos ACTIVATE enviados ao upstream
 DEST_EXPIRY = 6.0                # s: destino sem ACTIVATE durante este tempo é removido
 
+# --- Plano de dados ---
+DATA_INTERVAL = 0.05             # s: intervalo entre pacotes de cada fluxo gerados pelo servidor (20/s, o ritmo do vídeo)
+DATA_MAX_SIZE = 65507            # bytes: maior datagrama UDP possível (buffer de receção)
+DATA_RECV_TIMEOUT = 0.5          # s: espera máxima da thread de receção antes de ver se deve parar
+LOCAL_QUEUE_MAX = 100            # pacotes: fila de entrega ao cliente local (cheia = descarta o mais antigo)
+
 # --- Cliente ---
 CLIENT_BUFFER_FRAMES = 5         # quadros: tamanho do buffer de reprodução (~250 ms a 20 fps)
 

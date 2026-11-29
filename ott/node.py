@@ -2,7 +2,7 @@
 
 Uso: python3 -m ott.node <ID> <ip_bootstrapper> [--bind <ip>] [--server --streams nome=ficheiro,...] [--client]
 
-Comandos no terminal: "vizinhos" mostra o estado; "metricas" mostra as métricas por vizinho; "candidatos" mostra os candidatos de reparação; "rotas" mostra as rotas e os candidatos de cada servidor; "ativar <fluxo>" / "desativar <fluxo>" pedem / largam um fluxo (ex.: O1/filmeA) para o cliente local; "ping <fluxo>" (só no servidor) envia um PING pela árvore ativa; "sair" termina (Ctrl+C também).
+Comandos no terminal: "vizinhos" mostra o estado; "metricas" mostra as métricas por vizinho; "candidatos" mostra os candidatos de reparação; "rotas" mostra as rotas e os candidatos de cada servidor; "ativar <fluxo>" / "desativar <fluxo>" pedem / largam um fluxo (ex.: O1/filmeA) para o cliente local; "ping <fluxo>" (só no servidor) envia um PING pela árvore ativa; "dados" mostra os contadores do plano de dados; "sair" termina (Ctrl+C também).
 """
 
 import argparse
@@ -12,6 +12,7 @@ import threading
 import time
 
 from ott import config
+from ott.forwarding import DataPlane, data_text
 from ott.log import get_logger
 from ott.metrics import ProbeService, metrics_text
 from ott.neighbors import NeighborManager
@@ -19,6 +20,7 @@ from ott.protocol import control
 from ott.repair import OverlayRepair, candidates_text
 from ott.routing import FLOW_SEPARATOR, RoutingService, routes_text
 from ott.scheduler import Scheduler
+from ott.server import StreamServer
 from ott.snapshot import build_snapshot, write_snapshot
 from ott.state import NodeState
 from ott.transport.base import TransportError
@@ -48,7 +50,14 @@ class Node:
         self.repair = OverlayRepair(self.state, self.neighbors, self.scheduler, self.logger,
                                     self._rebootstrap, bind_ip)
         self.routing = RoutingService(self.state, self.neighbors, self.scheduler, self.logger)
+        self.data = DataPlane(self.state, self.logger, bind_ip)
+        self.server = None              # StreamServer, se o nó for servidor (set_server)
         self.stop_event = threading.Event()
+
+    def set_server(self, streams):
+        """Papel servidor: anuncia as streams (plano de controlo) e gera os seus pacotes (plano de dados)."""
+        self.routing.set_server(streams)
+        self.server = StreamServer(self.state, self.data, self.logger, streams)
 
     def register(self):
         """Pede a lista de vizinhos ao bootstrapper, tentando de novo até ele responder.
@@ -107,9 +116,12 @@ class Node:
 
         # 3. Probes e listener de controlo (probes primeiro: um vizinho novo tem logo quem lhe responda)
         self.probes.start()
+        self.data.start()
         self.repair.start()
         self.routing.start()
         self.neighbors.start()
+        if self.server is not None:
+            self.server.start()
 
         # 4. Primeira tentativa de ligação a todos os vizinhos estáticos
         for neighbor_id, ip in static.items():
@@ -127,6 +139,7 @@ class Node:
         self.logger.info(metrics_text(self.state))
         self.logger.info(candidates_text(self.state))
         self.logger.info(routes_text(self.state))
+        self.logger.info(data_text(self.state, self.data))
 
     def _write_snapshot(self, stopped=False):
         """Estado em logs/estado/<ID>.json para o visualizador (só disco). Uma falha não afeta o nó."""
@@ -137,10 +150,13 @@ class Node:
 
     def stop(self):
         self.logger.info("a terminar")
+        if self.server is not None:
+            self.server.stop()
         self.repair.stop()
         self.scheduler.stop()
         self.neighbors.stop()
         self.probes.stop()
+        self.data.stop()
         self._write_snapshot(stopped=True)      # o visualizador mostra logo o nó como parado
         self.logger.info("terminado")
 
@@ -161,12 +177,14 @@ class Node:
                 print(metrics_text(self.state), flush=True)
             elif command == "candidatos":
                 print(candidates_text(self.state), flush=True)
+            elif command == "dados":
+                print(data_text(self.state, self.data), flush=True)
             elif command == "sair":
                 self.stop_event.set()
                 return
             elif command:
                 print("comandos: vizinhos | metricas | candidatos | rotas | ativar <fluxo> | "
-                      "desativar <fluxo> | ping <fluxo> | sair", flush=True)
+                      "desativar <fluxo> | ping <fluxo> | dados | sair", flush=True)
         # stdin fechado (ex.: nó lançado em segundo plano no CORE): o nó continua a correr
 
     def run(self):
@@ -225,7 +243,7 @@ def main():
 
     node = Node(args.id, args.bootstrapper, args.bind)
     if streams is not None:
-        node.routing.set_server(streams)
+        node.set_server(streams)
     if args.client:
         node.logger.info("opção --client aceite, mas o papel cliente fica para a Fase 5")
     node.run()
