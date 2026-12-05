@@ -1,0 +1,147 @@
+"""Testes do leitor do cliente (Fase 5): buffer de reprodução, ritmo do seq, interrupções e métricas QoE."""
+
+import unittest
+
+from ott import config
+from ott.client import BUFFERING, IDLE, PLAYING, Player, qoe_text
+from ott.forwarding import LocalPacket
+
+FLOW = "O1/filmeA"
+TICK = 0.05     # s, um quadro a cada 50 ms
+
+
+def pkt(seq, flow=FLOW, arrival=None, timestamp_ms=None):
+    """Pacote com chegada e timestamp "perfeitos" (um a cada 50 ms), a não ser que se indiquem outros."""
+    arrival = seq * TICK if arrival is None else arrival
+    timestamp_ms = seq * 50 if timestamp_ms is None else timestamp_ms
+    return LocalPacket(flow, seq, timestamp_ms, f"quadro {seq}".encode(), arrival)
+
+
+def frame(seq):
+    return f"quadro {seq}".encode()
+
+
+class PlayerTest(unittest.TestCase):
+    def setUp(self):
+        self.player = Player(buffer_frames=5)
+        self.player.start(FLOW, now=0.0)
+
+    def feed(self, seqs):
+        for seq in seqs:
+            self.player.receive(pkt(seq))
+
+    def ticks(self, n, start=1.0):
+        return [self.player.tick(start + i * TICK) for i in range(n)]
+
+    def test_idle_shows_nothing(self):
+        player = Player()
+        player.receive(pkt(1))
+        self.assertIsNone(player.tick(0.0))
+        self.assertEqual(player.state, IDLE)
+        self.assertEqual(player.received, 0)
+
+    def test_waits_for_full_buffer_then_plays_in_order(self):
+        self.feed(range(1, 5))
+        self.assertIsNone(self.player.tick(0.5))           # 4 quadros: ainda a encher
+        self.assertEqual(self.player.state, BUFFERING)
+        self.feed([5])
+        self.assertEqual(self.ticks(5), [frame(s) for s in range(1, 6)])
+        self.assertEqual(self.player.state, PLAYING)
+        self.assertAlmostEqual(self.player.first_frame_delay, 1.0)
+
+    def test_ignores_other_flows(self):
+        self.feed(range(1, 6))
+        self.player.receive(pkt(6, flow="O1/filmeB"))
+        self.assertEqual(self.player.received, 5)
+
+    def test_lost_frame_freezes_one_tick_without_using_the_buffer(self):
+        """Perde-se o 3: no tique dele fica o 2 no ecrã (None) e o buffer não é gasto."""
+        self.feed([1, 2, 4, 5, 6, 7])
+        shown = self.ticks(7)
+        self.assertEqual(shown, [frame(1), frame(2), None, frame(4), frame(5), frame(6), frame(7)])
+        self.assertEqual((self.player.lost, self.player.frozen, self.player.shown), (1, 1, 6))
+        self.assertEqual(self.player.interruptions, [])
+
+    def test_empty_buffer_is_an_interruption_until_full_again(self):
+        self.feed(range(1, 6))
+        self.ticks(5)                                       # mostra 1..5, buffer vazio
+        self.assertIsNone(self.player.tick(2.0))           # falta o 6: começa a interrupção
+        self.assertEqual(self.player.state, BUFFERING)
+        self.feed(range(6, 10))
+        self.assertIsNone(self.player.tick(2.2))           # só 4 quadros: continua parado
+        self.feed([10])
+        self.assertEqual(self.player.tick(2.5), frame(6))  # buffer cheio: retoma
+        self.assertEqual(len(self.player.interruptions), 1)
+        self.assertAlmostEqual(self.player.interruptions[0], 0.5)
+
+    def test_resumes_after_a_gap_from_the_oldest_buffered_frame(self):
+        """Depois de uma falha (quadros 6 a 39 perdidos), retoma no 40 sem tentar "mostrar" os perdidos."""
+        self.feed(range(1, 6))
+        self.ticks(6)
+        self.feed(range(40, 45))
+        self.assertEqual(self.player.tick(5.0), frame(40))
+        self.assertEqual(self.player.lost, 34)
+
+    def test_late_and_duplicate_packets_are_dropped(self):
+        self.feed([1, 2, 4])
+        self.player.receive(pkt(3))                         # fora de ordem: chegou depois do 4
+        self.player.receive(pkt(4))                         # duplicado
+        self.assertEqual((self.player.received, self.player.late, self.player.lost), (3, 2, 1))
+
+    def test_jitter_zero_with_regular_arrivals(self):
+        self.feed(range(1, 20))
+        self.assertAlmostEqual(self.player.jitter_ms, 0.0)
+
+    def test_jitter_follows_rfc3550(self):
+        """O 2.º pacote chega 16 ms mais tarde do que devia: D = 16 ms e J = 16/16 = 1 ms."""
+        self.player.receive(pkt(1, arrival=1.000, timestamp_ms=1000))
+        self.player.receive(pkt(2, arrival=1.066, timestamp_ms=1050))
+        self.assertAlmostEqual(self.player.jitter_ms, 1.0)
+
+    def test_jitter_ignores_clock_offset(self):
+        """Relógio do servidor 1 hora adiantado: como só se usam diferenças, o jitter continua 0."""
+        for seq in range(1, 10):
+            self.player.receive(pkt(seq, timestamp_ms=3_600_000 + seq * 50))
+        self.assertAlmostEqual(self.player.jitter_ms, 0.0)
+
+    def test_start_resets_the_session(self):
+        self.feed(range(1, 8))
+        self.ticks(5)
+        self.player.start("O1/filmeB", now=10.0)
+        self.assertEqual((self.player.flow, self.player.state), ("O1/filmeB", BUFFERING))
+        self.assertEqual((self.player.received, self.player.shown, self.player.first_frame_delay), (0, 0, None))
+        self.assertIsNone(self.player.tick(10.05))          # o buffer da stream antiga foi deitado fora
+
+    def test_qoe(self):
+        self.feed([1, 2, 3, 5, 6, 7])                      # 1 perdido em 7: 14,3 %
+        self.ticks(7)
+        self.player.tick(1.35)                              # buffer vazio: interrupção em curso
+        q = self.player.qoe(now=1.85)
+        self.assertEqual((q["received"], q["lost"], q["interruptions"]), (6, 1, 1))
+        self.assertAlmostEqual(q["loss_pct"], 100 / 7)
+        self.assertAlmostEqual(q["interrupted_ms"], 500)    # a interrupção em curso conta até agora
+        self.assertAlmostEqual(q["first_frame_ms"], 1000)
+        self.assertIn("perda 14.3%", qoe_text(self.player, 1.85))
+
+    def test_server_restart_is_not_taken_as_late_packets(self):
+        """O servidor reinicia e volta ao seq 1: o leitor recomeça a partir daí em vez de descartar tudo."""
+        self.feed(range(500, 506))
+        self.ticks(5)                                       # a reproduzir, com o 505 no buffer
+        for seq in range(1, 6):
+            self.player.receive(pkt(seq, arrival=3.0))
+        self.assertEqual((self.player.state, self.player.late), (BUFFERING, 0))
+        self.assertEqual(self.player.tick(3.25), frame(1))  # o quadro antigo (505) foi deitado fora
+        self.assertEqual(len(self.player.interruptions), 1)
+        self.assertAlmostEqual(self.player.interruptions[0], 0.25)
+
+    def test_small_step_back_is_still_a_late_packet(self):
+        self.feed([150])
+        self.player.receive(pkt(150 - config.SEQ_RESTART_GAP))                 # exatamente SEQ_RESTART_GAP atrás: atrasado
+        self.assertEqual((self.player.late, self.player.received), (1, 1))
+
+    def test_qoe_text_without_stream(self):
+        self.assertEqual(qoe_text(Player(), 0.0), "QoE: nenhuma stream escolhida")
+
+
+if __name__ == "__main__":
+    unittest.main()

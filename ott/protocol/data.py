@@ -18,6 +18,8 @@ FIXED_HEADER = struct.Struct("!BBBIQ")
 # Prefixo de tamanho de src e de flow
 NAME_LENGTH = struct.Struct("!B")
 MAX_NAME_BYTES = 255
+# Maior payload que cabe sempre num datagrama, mesmo com src e flow no tamanho máximo
+MAX_PAYLOAD = config.DATA_MAX_SIZE - FIXED_HEADER.size - 2 * (NAME_LENGTH.size + MAX_NAME_BYTES)
 
 DataPacket = namedtuple(
     "DataPacket", ["version", "type", "ttl", "seq", "timestamp_ms", "src", "flow", "payload"]
@@ -44,6 +46,16 @@ def _decode_name(packet, offset, field):
     except UnicodeDecodeError as e:
         raise ProtocolError(f"{field} não é UTF-8 válido") from e
     return name, offset + length
+
+
+def seq_restarted(last, seq):
+    """True se seq é tão inferior ao último seq recebido (last) que o servidor só pode ter reiniciado.
+
+    Um servidor que reinicia volta ao seq 1. Sem esta regra, todos os pacotes novos pareceriam
+    atrasados (seq <= last) e seriam descartados para sempre. Um pacote atrasado a sério está
+    poucos seq atrás; SEQ_RESTART_GAP (5 s de vídeo) separa os dois casos.
+    """
+    return last is not None and last - seq > config.SEQ_RESTART_GAP
 
 
 def pack_data(src, flow, seq, timestamp_ms, ttl, payload):

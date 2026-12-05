@@ -1,6 +1,6 @@
 """Ponto de entrada do nó overlay (python3 -m ott.node): lê a linha de comando, regista-se no bootstrapper e arranca as threads.
 
-Uso: python3 -m ott.node <ID> <ip_bootstrapper> [--bind <ip>] [--server --streams nome=ficheiro,...] [--client]
+Uso: python3 -m ott.node <ID> <ip_bootstrapper> [--bind <ip>] [--server --streams nome=ficheiro.Mjpeg,...] [--client]
 
 Comandos no terminal: "vizinhos" mostra o estado; "metricas" mostra as métricas por vizinho; "candidatos" mostra os candidatos de reparação; "rotas" mostra as rotas e os candidatos de cada servidor; "ativar <fluxo>" / "desativar <fluxo>" pedem / largam um fluxo (ex.: O1/filmeA) para o cliente local; "ping <fluxo>" (só no servidor) envia um PING pela árvore ativa; "dados" mostra os contadores do plano de dados; "sair" termina (Ctrl+C também).
 """
@@ -20,7 +20,7 @@ from ott.protocol import control
 from ott.repair import OverlayRepair, candidates_text
 from ott.routing import FLOW_SEPARATOR, RoutingService, routes_text
 from ott.scheduler import Scheduler
-from ott.server import StreamServer
+from ott.server import StreamServer, VideoError
 from ott.snapshot import build_snapshot, write_snapshot
 from ott.state import NodeState
 from ott.transport.base import TransportError
@@ -55,9 +55,11 @@ class Node:
         self.stop_event = threading.Event()
 
     def set_server(self, streams):
-        """Papel servidor: anuncia as streams (plano de controlo) e gera os seus pacotes (plano de dados)."""
+        """Papel servidor: anuncia as streams (plano de controlo) e gera os seus pacotes (plano de dados).
+        Lança VideoError se algum ficheiro de vídeo não servir (antes de anunciar o que quer que seja)."""
+        server = StreamServer(self.state, self.data, self.logger, streams)
         self.routing.set_server(streams)
-        self.server = StreamServer(self.state, self.data, self.logger, streams)
+        self.server = server
 
     def register(self):
         """Pede a lista de vizinhos ao bootstrapper, tentando de novo até ele responder.
@@ -223,7 +225,7 @@ def main():
     parser.add_argument("bootstrapper", help="IP do bootstrapper")
     parser.add_argument("--bind", default=config.ANY_IP, help="IP local a usar (por omissão 0.0.0.0)")
     parser.add_argument("--server", action="store_true", help="papel servidor: anuncia as streams de --streams")
-    parser.add_argument("--streams", default="", help="streams do servidor: nome=ficheiro,... (obrigatório com --server)")
+    parser.add_argument("--streams", default="", help="streams do servidor: nome=ficheiro.Mjpeg,... (obrigatório com --server)")
     parser.add_argument("--client", action="store_true", help="papel cliente (Fase 5)")
     args = parser.parse_args()
     streams = None
@@ -243,7 +245,10 @@ def main():
 
     node = Node(args.id, args.bootstrapper, args.bind)
     if streams is not None:
-        node.set_server(streams)
+        try:
+            node.set_server(streams)
+        except VideoError as e:
+            parser.error(f"--streams: {e}")
     if args.client:
         node.logger.info("opção --client aceite, mas o papel cliente fica para a Fase 5")
     node.run()
