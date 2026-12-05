@@ -7,7 +7,8 @@
 #   stop [ID ...]        termina os nós com "sair" (sem IDs: todos e o bootstrapper)
 #   status               mostra que processos estão a correr
 #   cmd <ID> <comando>   envia um comando ao nó (vizinhos|metricas|candidatos|rotas|sair, ou com fluxo:
-#                        "ativar O1/filmeA", "desativar O1/filmeA", "ping O1/filmeA") e mostra a resposta
+#                        "ativar O1/filmeA", "desativar O1/filmeA", "ping O1/filmeA"; nos clientes
+#                        "--client --no-gui": "ver", "ver O1/filmeA", "parar", "qoe") e mostra a resposta
 #   crash <ID>           kill -9: falha com fecho do TCP (deteção imediata)
 #   freeze <ID>          kill -STOP: falha silenciosa (deteção pelos probes em cerca de 3 s)
 #   unfreeze <ID>        kill -CONT

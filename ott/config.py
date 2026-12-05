@@ -84,6 +84,7 @@ LOCAL_QUEUE_MAX = 100            # pacotes: fila de entrega ao cliente local (ch
 # --- Cliente ---
 CLIENT_BUFFER_FRAMES = 5         # quadros: tamanho do buffer de reprodução (~250 ms a 20 fps)
 SEQ_RESTART_GAP = 100            # quadros: um seq mais de 100 abaixo do último (5 s de vídeo) = servidor reiniciado
+CLIENT_REFRESH_INTERVAL = 1.0    # s: atualização da lista de streams e das métricas na janela do cliente
 QOE_JITTER_GAIN = 1 / 16         # peso de cada medição na média do jitter do cliente (o do RFC 3550, RTP)
 
 # --- Diagnóstico ---

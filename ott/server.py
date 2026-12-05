@@ -18,11 +18,11 @@ partilhado com tarefas que podem demorar. A mesma thread trata de todas as strea
 """
 
 import threading
-import time
 
 from ott import config
 from ott.protocol.data import MAX_PAYLOAD
 from ott.routing import flow_name
+from ott.scheduler import run_at_fixed_rate
 
 # Dígitos ASCII com o tamanho de cada quadro, no formato MJPEG do livro
 MJPEG_LENGTH_DIGITS = 5
@@ -95,16 +95,7 @@ class StreamServer:
             self._thread.join()
 
     def _loop(self):
-        # Ritmo fixo (próximo instante += intervalo) para não acumular desvio
-        next_tick = time.monotonic()
-        while not self._stop.is_set():
-            self.tick()
-            next_tick += self.interval
-            delay = next_tick - time.monotonic()
-            if delay < 0:
-                next_tick = time.monotonic()    # atrasou-se mais do que um intervalo: não recupera em rajada
-                delay = 0
-            self._stop.wait(delay)
+        run_at_fixed_rate(self._stop, self.interval, self.tick)
 
     def tick(self):
         """Um quadro novo de cada fluxo com Destinos. O plano de dados não envia nada a um fluxo sem Destinos."""
