@@ -31,7 +31,7 @@ import time
 
 from ott import config
 from ott.protocol.control import ProtocolError
-from ott.protocol.data import TYPE_DATA, pack_data, unpack_data
+from ott.protocol.data import TYPE_DATA, pack_data, seq_restarted, unpack_data
 from ott.routing import LOCAL
 
 # Contadores por fluxo, para o comando "dados" e para os logs
@@ -191,9 +191,13 @@ class DataPlane:
 
     def _deliver_local(self, flow, seq, timestamp_ms, payload):
         """Põe o pacote na fila do cliente local. Conta os buracos no seq como perdas e descarta os
-        atrasados ou duplicados (um quadro mais antigo que o último entregue já não serve, em tempo real)."""
+        atrasados ou duplicados (um quadro mais antigo que o último entregue já não serve, em tempo real).
+        Um seq muito abaixo do último é um servidor reiniciado: a contagem recomeça nesse seq."""
         with self._stats_lock:
             last = self._last_local_seq.get(flow)
+            if seq_restarted(last, seq):
+                self.logger.info(f"{flow}: seq {seq} depois do {last}: servidor reiniciado, a contagem recomeça")
+                last = None
             if last is not None and seq <= last:
                 self._count_locked(flow, "late")
                 return

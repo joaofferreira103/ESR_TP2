@@ -1,6 +1,8 @@
 """Testes do plano de dados (Fase 4): RPF, TTL, replicação pelos Destinos, entrega local e servidor."""
 
 import logging
+import os
+import tempfile
 import unittest
 
 from ott import config
@@ -93,6 +95,18 @@ class LocalDeliveryTest(unittest.TestCase):
         stats = plane.stats()[FLOW]
         self.assertEqual((stats["delivered"], stats["lost"], stats["late"]), (4, 2, 2))
 
+    def test_server_restart_restarts_the_count(self):
+        """Servidor reiniciado (seq volta a 1): os pacotes novos são entregues, não descartados como atrasados."""
+        plane = make_plane("O5", "O1", [LOCAL])
+        for seq in (500, 501, 1, 2):
+            plane.handle_packet(packet(seq=seq))
+        delivered = []
+        while not plane.local_queue.empty():
+            delivered.append(plane.local_queue.get_nowait().seq)
+        self.assertEqual(delivered, [500, 501, 1, 2])
+        stats = plane.stats()[FLOW]
+        self.assertEqual((stats["lost"], stats["late"]), (0, 0))
+
     def test_full_queue_drops_oldest(self):
         plane = make_plane("O5", "O1", [LOCAL])
         for seq in range(1, config.LOCAL_QUEUE_MAX + 3):
@@ -105,7 +119,11 @@ class ServerTest(unittest.TestCase):
     def test_sends_only_while_flow_has_destinations(self):
         """Sem clientes não há tráfego, e o seq só avança quando um pacote sai."""
         plane = make_plane("O1", None, [])
-        server = StreamServer(plane.state, plane, logger(), {"filmeA": "a.Mjpeg"})
+        with tempfile.TemporaryDirectory() as tmp:
+            video = os.path.join(tmp, "a.Mjpeg")
+            with open(video, "wb") as f:
+                f.write(b"00005quadr")       # formato do livro: 1 quadro de 5 bytes
+            server = StreamServer(plane.state, plane, logger(), {"filmeA": video})
         server.tick()
         self.assertEqual(plane.sent, [])
         plane.state.routing.routes[FLOW]["destinations"]["O3"] = None
@@ -113,8 +131,7 @@ class ServerTest(unittest.TestCase):
         server.tick()
         self.assertEqual([p.seq for _, p in plane.sent], [1, 2])
         sent = plane.sent[0][1]
-        self.assertEqual((sent.src, sent.ttl, sent.payload), ("O1", config.TTL, b"O1/filmeA pacote 1"))
-
+        self.assertEqual((sent.src, sent.ttl, sent.payload), ("O1", config.TTL, b"quadr"))
 
 if __name__ == "__main__":
     unittest.main()
