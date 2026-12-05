@@ -1,7 +1,13 @@
 """Papel cliente: recebe quadros do plano de dados, mantém o buffer de reprodução, mostra o vídeo e recolhe métricas QoE.
 
-Este módulo tem, para já, só o Player: a lógica do leitor, sem rede, sem threads e sem janela, testável
-como a RoutingTable. Quem o usa (modo sem janela ou janela Tkinter) só tem de:
+Duas camadas, como a RoutingTable / RoutingService:
+- Player: a lógica do leitor, sem rede, sem threads e sem janela (testável);
+- ClientService: liga o Player ao nó. Escolhe a stream (comandos "ver" / "parar", que pedem e largam o
+  fluxo ao plano de controlo), tira os pacotes da fila do plano de dados e chama o tique a cada
+  DATA_INTERVAL. No modo sem janela (--no-gui) é uma thread própria que deita fora os quadros (só
+  interessam as métricas); no modo com janela é a janela Tkinter que chama poll() (Fase 5, passo 5).
+
+Quem usa o Player só tem de:
 - start(fluxo, agora) quando o utilizador escolhe uma stream, e stop() quando a larga;
 - receive(pacote) para cada pacote que o plano de dados entrega ao cliente local;
 - tick(agora) a cada DATA_INTERVAL (50 ms): devolve o quadro JPEG a mostrar, ou None (fica o anterior).
@@ -29,10 +35,14 @@ Métricas QoE (V8), por sessão (recomeçam a cada start):
 """
 
 import collections
+import queue
 import threading
+import time
 
 from ott import config
 from ott.protocol.data import seq_restarted
+from ott.routing import FLOW_SEPARATOR
+from ott.scheduler import run_at_fixed_rate
 
 # Estados do leitor
 IDLE = "parado"
@@ -184,3 +194,91 @@ def qoe_text(player, now):
             f"interrupções {q['interruptions']} (total {q['interrupted_ms']:.0f} ms, "
             f"máx. {q['longest_interruption_ms']:.0f} ms), "
             f"mostrados {q['shown']}, congelados {q['frozen']}, atrasados {q['late']}")
+
+
+class WindowError(Exception):
+    """Não foi possível abrir a janela do cliente (ex.: sem ecrã). Definida aqui, e não em ott.client_window,
+    para quem a apanha (ott.node) não ter de importar o Tkinter."""
+
+
+def available_flows(state):
+    """Fluxos que este nó conhece pelos ANNOUNCE (V6): os que têm rota. Um servidor que deixa de anunciar
+    expira e desaparece da lista."""
+    with state.lock:
+        return sorted(state.routing.routes)
+
+
+class ClientService:
+    def __init__(self, state, routing, data_plane, logger, interval=config.DATA_INTERVAL):
+        self.state = state
+        self.routing = routing
+        self.data_plane = data_plane
+        self.logger = logger
+        self.interval = interval
+        self.player = Player()
+        self._stop = threading.Event()
+        self._thread = None
+
+    # --- Modo sem janela ---
+
+    def start(self):
+        """Modo sem janela: uma thread chama poll() a cada DATA_INTERVAL e deita fora os quadros."""
+        self._thread = threading.Thread(target=run_at_fixed_rate, name="cliente", daemon=True,
+                                        args=(self._stop, self.interval, self.poll))
+        self._thread.start()
+
+    def stop(self):
+        self._stop.set()
+        if self._thread is not None:
+            self._thread.join()
+
+    def poll(self):
+        """Passa ao Player os pacotes que chegaram e dá um tique. Devolve o quadro a mostrar, ou None."""
+        while True:
+            try:
+                packet = self.data_plane.local_queue.get_nowait()
+            except queue.Empty:
+                break
+            self.player.receive(packet)
+        return self.player.tick(time.monotonic())
+
+    # --- Comandos (terminal e janela) ---
+
+    def watch(self, flow):
+        """Comando "ver <fluxo>": larga a stream atual (se houver) e pede a nova. Devolve o texto da resposta."""
+        if FLOW_SEPARATOR not in flow:
+            return f"fluxo inválido: {flow} (ex.: O1/filmeA). {self.streams_text()}"
+        current = self.player.flow
+        if flow == current:
+            return f"já estás a ver {flow}"
+        if current is not None:
+            self._end_session()
+        # O pedido conta a partir daqui: o tempo até ao 1.º quadro inclui a subida do ACTIVATE
+        self.player.start(flow, time.monotonic())
+        answer = self.routing.activate_local(flow)
+        self.logger.info(f"cliente: a ver {flow}")
+        return f"a ver {flow} ({answer})"
+
+    def stop_watching(self):
+        """Comando "parar": larga a stream atual."""
+        if self.player.flow is None:
+            return "não estás a ver nenhuma stream"
+        flow = self.player.flow
+        self._end_session()
+        self.player.stop()
+        return f"{flow} largado"
+
+    def _end_session(self):
+        """Regista as métricas finais da sessão e larga o fluxo no plano de controlo (DEACTIVATE)."""
+        flow = self.player.flow
+        self.logger.info(f"cliente: fim da sessão. {qoe_text(self.player, time.monotonic())}")
+        self.routing.deactivate_local(flow)
+
+    def streams_text(self):
+        flows = available_flows(self.state)
+        current = self.player.flow
+        listed = ", ".join(f"{f} (a ver)" if f == current else f for f in flows) or "nenhuma (ainda sem ANNOUNCE)"
+        return f"streams disponíveis: {listed}"
+
+    def qoe_text(self):
+        return qoe_text(self.player, time.monotonic())

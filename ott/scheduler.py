@@ -11,6 +11,23 @@ import time
 IDLE_WAIT = 1.0     # s: espera máxima sem tarefas registadas (add_periodic acorda a thread)
 
 
+def run_at_fixed_rate(stop_event, interval, action):
+    """Chama action() a cada interval segundos até stop_event, numa thread dedicada (servidor e cliente de vídeo).
+
+    Ritmo fixo (próximo instante += intervalo) para não acumular desvio. Se uma volta se atrasar mais
+    do que um intervalo, não recupera em rajada: recomeça a contar a partir desse instante.
+    """
+    next_tick = time.monotonic()
+    while not stop_event.is_set():
+        action()
+        next_tick += interval
+        delay = next_tick - time.monotonic()
+        if delay < 0:
+            next_tick = time.monotonic()
+            delay = 0
+        stop_event.wait(delay)
+
+
 class _Task:
     def __init__(self, name, interval, func, next_run):
         self.name = name

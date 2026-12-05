@@ -1,10 +1,13 @@
 """Testes do leitor do cliente (Fase 5): buffer de reprodução, ritmo do seq, interrupções e métricas QoE."""
 
+import logging
+import queue
 import unittest
 
 from ott import config
-from ott.client import BUFFERING, IDLE, PLAYING, Player, qoe_text
+from ott.client import BUFFERING, IDLE, PLAYING, ClientService, Player, qoe_text
 from ott.forwarding import LocalPacket
+from ott.state import NodeState
 
 FLOW = "O1/filmeA"
 TICK = 0.05     # s, um quadro a cada 50 ms
@@ -141,6 +144,80 @@ class PlayerTest(unittest.TestCase):
 
     def test_qoe_text_without_stream(self):
         self.assertEqual(qoe_text(Player(), 0.0), "QoE: nenhuma stream escolhida")
+
+
+class FakeRouting:
+    """Regista os pedidos ao plano de controlo em vez de enviar ACTIVATE/DEACTIVATE."""
+    def __init__(self):
+        self.calls = []
+
+    def activate_local(self, flow):
+        self.calls.append(("ativar", flow))
+        return f"{flow} pedido"
+
+    def deactivate_local(self, flow):
+        self.calls.append(("desativar", flow))
+        return f"{flow} largado"
+
+
+class FakeDataPlane:
+    def __init__(self):
+        self.local_queue = queue.Queue()
+
+
+def quiet_logger():
+    log = logging.getLogger("ott.test.client")
+    log.addHandler(logging.NullHandler())
+    log.propagate = False
+    return log
+
+
+class ClientServiceTest(unittest.TestCase):
+    def setUp(self):
+        self.state = NodeState("O7")
+        for flow in ("O1/filmeA", "O1/filmeB"):
+            self.state.routing.routes[flow] = {"upstream": "O6", "destinations": {}}
+        self.routing = FakeRouting()
+        self.data = FakeDataPlane()
+        self.client = ClientService(self.state, self.routing, self.data, quiet_logger())
+
+    def test_lists_flows_known_from_announces(self):
+        self.assertEqual(self.client.streams_text(), "streams disponíveis: O1/filmeA, O1/filmeB")
+        self.client.watch("O1/filmeB")
+        self.assertIn("O1/filmeB (a ver)", self.client.streams_text())
+
+    def test_watch_asks_the_control_plane(self):
+        self.client.watch(FLOW)
+        self.assertEqual(self.routing.calls, [("ativar", FLOW)])
+        self.assertEqual((self.client.player.flow, self.client.player.state), (FLOW, BUFFERING))
+
+    def test_switch_releases_the_old_stream_first(self):
+        self.client.watch(FLOW)
+        self.client.watch("O1/filmeB")
+        self.assertEqual(self.routing.calls, [("ativar", FLOW), ("desativar", FLOW), ("ativar", "O1/filmeB")])
+
+    def test_watch_same_stream_again_does_nothing(self):
+        self.client.watch(FLOW)
+        self.assertEqual(self.client.watch(FLOW), f"já estás a ver {FLOW}")
+        self.assertEqual(len(self.routing.calls), 1)
+
+    def test_invalid_flow_name(self):
+        self.assertIn("fluxo inválido", self.client.watch("filmeA"))
+        self.assertEqual(self.routing.calls, [])
+
+    def test_stop_watching(self):
+        self.assertEqual(self.client.stop_watching(), "não estás a ver nenhuma stream")
+        self.client.watch(FLOW)
+        self.client.stop_watching()
+        self.assertEqual(self.routing.calls[-1], ("desativar", FLOW))
+        self.assertEqual(self.client.player.state, IDLE)
+
+    def test_poll_feeds_the_player_from_the_data_plane_queue(self):
+        self.client.watch(FLOW)
+        for seq in range(1, 6):
+            self.data.local_queue.put(pkt(seq))
+        self.assertEqual(self.client.poll(), frame(1))
+        self.assertTrue(self.data.local_queue.empty())
 
 
 if __name__ == "__main__":

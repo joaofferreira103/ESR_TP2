@@ -1,8 +1,9 @@
 """Ponto de entrada do nó overlay (python3 -m ott.node): lê a linha de comando, regista-se no bootstrapper e arranca as threads.
 
-Uso: python3 -m ott.node <ID> <ip_bootstrapper> [--bind <ip>] [--server --streams nome=ficheiro.Mjpeg,...] [--client]
+Uso: python3 -m ott.node <ID> <ip_bootstrapper> [--bind <ip>] [--server --streams nome=ficheiro.Mjpeg,...] [--client [--no-gui]]
 
 Comandos no terminal: "vizinhos" mostra o estado; "metricas" mostra as métricas por vizinho; "candidatos" mostra os candidatos de reparação; "rotas" mostra as rotas e os candidatos de cada servidor; "ativar <fluxo>" / "desativar <fluxo>" pedem / largam um fluxo (ex.: O1/filmeA) para o cliente local; "ping <fluxo>" (só no servidor) envia um PING pela árvore ativa; "dados" mostra os contadores do plano de dados; "sair" termina (Ctrl+C também).
+Só com --client: "ver" mostra as streams disponíveis; "ver <fluxo>" passa a ver essa stream (larga a anterior); "parar" larga a stream; "qoe" mostra as métricas de qualidade de experiência.
 """
 
 import argparse
@@ -12,6 +13,7 @@ import threading
 import time
 
 from ott import config
+from ott.client import ClientService, WindowError
 from ott.forwarding import DataPlane, data_text
 from ott.log import get_logger
 from ott.metrics import ProbeService, metrics_text
@@ -52,6 +54,8 @@ class Node:
         self.routing = RoutingService(self.state, self.neighbors, self.scheduler, self.logger)
         self.data = DataPlane(self.state, self.logger, bind_ip)
         self.server = None              # StreamServer, se o nó for servidor (set_server)
+        self.client = None              # ClientService, se o nó for cliente (set_client)
+        self.window = None              # VideoWindow, se o cliente tiver janela
         self.stop_event = threading.Event()
 
     def set_server(self, streams):
@@ -60,6 +64,17 @@ class Node:
         server = StreamServer(self.state, self.data, self.logger, streams)
         self.routing.set_server(streams)
         self.server = server
+
+    def set_client(self, gui):
+        """Papel cliente: leitor que consome os quadros entregues ao cliente local.
+
+        Com janela (gui=True), a janela é criada já, na thread principal: sem ecrã, o nó nem chega a
+        arrancar (lança WindowError). O Tkinter e o Pillow só são importados neste caso.
+        """
+        self.client = ClientService(self.state, self.routing, self.data, self.logger)
+        if gui:
+            from ott.client_window import VideoWindow
+            self.window = VideoWindow(self.node_id, self.state, self.client, self.stop_event, self.logger)
 
     def register(self):
         """Pede a lista de vizinhos ao bootstrapper, tentando de novo até ele responder.
@@ -124,6 +139,8 @@ class Node:
         self.neighbors.start()
         if self.server is not None:
             self.server.start()
+        if self.client is not None and self.window is None:
+            self.client.start()         # modo sem janela: thread própria; com janela, é a janela que dá os tiques
 
         # 4. Primeira tentativa de ligação a todos os vizinhos estáticos
         for neighbor_id, ip in static.items():
@@ -142,6 +159,8 @@ class Node:
         self.logger.info(candidates_text(self.state))
         self.logger.info(routes_text(self.state))
         self.logger.info(data_text(self.state, self.data))
+        if self.client is not None:
+            self.logger.info(self.client.qoe_text())
 
     def _write_snapshot(self, stopped=False):
         """Estado em logs/estado/<ID>.json para o visualizador (só disco). Uma falha não afeta o nó."""
@@ -154,6 +173,8 @@ class Node:
         self.logger.info("a terminar")
         if self.server is not None:
             self.server.stop()
+        if self.client is not None:
+            self.client.stop()
         self.repair.stop()
         self.scheduler.stop()
         self.neighbors.stop()
@@ -166,10 +187,13 @@ class Node:
         """Interface no terminal (thread própria)."""
         flow_commands = {"ativar": self.routing.activate_local, "desativar": self.routing.deactivate_local,
                          "ping": self.routing.start_ping}
+        client_commands = {"ver", "parar", "qoe"}
         for line in sys.stdin:
             command, _, argument = line.strip().partition(" ")
             argument = argument.strip()
-            if command in flow_commands and argument:
+            if command in client_commands:
+                print(self._client_command(command, argument), flush=True)
+            elif command in flow_commands and argument:
                 print(flow_commands[command](argument), flush=True)
             elif command == "rotas":
                 print(routes_text(self.state), flush=True)
@@ -186,14 +210,31 @@ class Node:
                 return
             elif command:
                 print("comandos: vizinhos | metricas | candidatos | rotas | ativar <fluxo> | "
-                      "desativar <fluxo> | ping <fluxo> | dados | sair", flush=True)
+                      "desativar <fluxo> | ping <fluxo> | dados | sair"
+                      + (" | ver [<fluxo>] | parar | qoe" if self.client is not None else ""), flush=True)
         # stdin fechado (ex.: nó lançado em segundo plano no CORE): o nó continua a correr
+
+    def _client_command(self, command, argument):
+        """Comandos do leitor: "ver" (lista), "ver <fluxo>", "parar" e "qoe"."""
+        if self.client is None:
+            return "este nó não é cliente (arrancar com --client)"
+        if command == "ver":
+            return self.client.watch(argument) if argument else self.client.streams_text()
+        if command == "parar":
+            return self.client.stop_watching()
+        return self.client.qoe_text()
 
     def run(self):
         try:
             self.start()
             threading.Thread(target=self.command_loop, name="stdin", daemon=True).start()
-            self.stop_event.wait()
+            if self.window is not None:
+                # Durante o mainloop do Tkinter um KeyboardInterrupt ficaria preso nos callbacks da janela:
+                # o Ctrl+C passa a só pedir a paragem, e a janela fecha-se no tique seguinte
+                signal.signal(signal.SIGINT, lambda _signum, _frame: self.stop_event.set())
+                self.window.run()       # thread principal (incoerência 6 resolvida)
+            else:
+                self.stop_event.wait()
         except KeyboardInterrupt:
             pass  # Ctrl+C a qualquer momento (também durante o registo) termina de forma limpa
         finally:
@@ -226,9 +267,13 @@ def main():
     parser.add_argument("--bind", default=config.ANY_IP, help="IP local a usar (por omissão 0.0.0.0)")
     parser.add_argument("--server", action="store_true", help="papel servidor: anuncia as streams de --streams")
     parser.add_argument("--streams", default="", help="streams do servidor: nome=ficheiro.Mjpeg,... (obrigatório com --server)")
-    parser.add_argument("--client", action="store_true", help="papel cliente (Fase 5)")
+    parser.add_argument("--client", action="store_true", help="papel cliente: leitor de vídeo (comando \"ver <fluxo>\")")
+    parser.add_argument("--no-gui", action="store_true",
+                        help="com --client: sem janela, só recebe os quadros e mede a QoE (testes no CORE)")
     args = parser.parse_args()
     streams = None
+    if args.no_gui and not args.client:
+        parser.error("--no-gui só se usa com --client")
     if args.server != bool(args.streams):
         parser.error("--server e --streams usam-se sempre juntos")
     if args.server:
@@ -250,7 +295,13 @@ def main():
         except VideoError as e:
             parser.error(f"--streams: {e}")
     if args.client:
-        node.logger.info("opção --client aceite, mas o papel cliente fica para a Fase 5")
+        try:
+            node.set_client(gui=not args.no_gui)
+        except ImportError as e:
+            parser.error(f"--client: falta uma biblioteca da janela ({e}); instalar o Pillow ou usar --no-gui")
+        except WindowError as e:
+            parser.error(f"--client: {e}. Sem ecrã: usar --client --no-gui, ou definir DISPLAY "
+                         "(no CORE: xhost +local:root na VM e DISPLAY=:0 no nó)")
     node.run()
 
 
