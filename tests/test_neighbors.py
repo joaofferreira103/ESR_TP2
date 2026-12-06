@@ -1,4 +1,4 @@
-"""Testes da gestão de vizinhos, com vários nós em 127.0.0.x na mesma máquina."""
+"""Testes da gestão de vizinhos, com vários nós em 127.0.0.x na mesma máquina, sobre os dois transportes (UDP e TCP)."""
 
 import logging
 import socket
@@ -11,7 +11,7 @@ from ott import config
 from ott.neighbors import NeighborManager
 from ott.protocol import control
 from ott.state import NodeState
-from ott.transport.tcp import TcpTransport
+from ott.node import create_transport
 
 WAIT_TIMEOUT = 3.0
 
@@ -20,7 +20,7 @@ MAX_TEST_NODES = 10
 
 
 def free_port():
-    """Porta TCP livre em todos os IPs dos nós de teste (cada nó tem o seu IP 127.0.0.x, mesma porta).
+    """Porta livre (TCP e UDP) em todos os IPs dos nós de teste (cada nó tem o seu IP 127.0.0.x, mesma porta).
 
     Não basta verificar 127.0.0.1: a porta pode estar ocupada noutro 127.0.0.x por uma
     ligação de saída de um teste anterior.
@@ -33,6 +33,8 @@ def free_port():
             for index in range(1, MAX_TEST_NODES + 1):
                 with socket.socket() as s:
                     s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+                    s.bind((f"127.0.0.{20 + index}", port))
+                with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
                     s.bind((f"127.0.0.{20 + index}", port))
             return port
         except OSError:
@@ -63,7 +65,11 @@ def wait_until(condition, timeout=WAIT_TIMEOUT):
     return condition()
 
 
-class NeighborManagerTest(unittest.TestCase):
+class _NeighborManagerTests:
+    """Testes comuns aos dois transportes; as subclasses definem TRANSPORT."""
+
+    TRANSPORT = None
+
     def setUp(self):
         self.port = free_port()
         self.managers = []
@@ -85,7 +91,8 @@ class NeighborManagerTest(unittest.TestCase):
         logger.propagate = False
         capture = ListHandler()
         logger.addHandler(capture)
-        factory = lambda on_message, on_closed: TcpTransport(on_message, on_closed, logger, self.ip(index))
+        factory = lambda on_message, on_closed: create_transport(self.TRANSPORT, self.ip(index),
+                                                                 on_message, on_closed, logger)
         manager = NeighborManager(NodeState(node_id), logger, factory, port=self.port)
         manager.log_lines = capture.lines
         manager.start()
@@ -155,36 +162,12 @@ class NeighborManagerTest(unittest.TestCase):
         self.assertFalse(hub.connect_to(extra.state.node_id, self.ip(2 + config.X_MAX)))
         self.assertEqual(hub.state.count_up(), config.X_MAX)
 
-    def test_accept_survives_temporary_error(self):
-        a, b = self.make_node(1), self.make_node(2)
-        real_sock = b._listener._sock
-
-        class FailsOnce:
-            def __init__(self):
-                self.failed = False
-
-            def accept(self):
-                if not self.failed:
-                    self.failed = True
-                    raise OSError("sem descritores livres")
-                return real_sock.accept()
-
-            def __getattr__(self, name):
-                return getattr(real_sock, name)
-
-        # Acordar a thread, bloqueada no accept() anterior, com uma ligação que falha o HELLO
-        b._listener._sock = FailsOnce()
-        with socket.create_connection((self.ip(2), self.port), timeout=WAIT_TIMEOUT):
-            pass
-        self.assertTrue(wait_until(lambda: b._listener._sock.failed or logged(b, "sem HELLO")))
-        self.assertTrue(a.connect_to("O2", self.ip(2)))
-        self.assertTrue(wait_until(lambda: logged(b, "sem descritores livres")))
-
     def raw_hello(self, node_index, src):
-        """Ligação TCP em bruto que envia HELLO como src e lê a resposta, sem enviar HELLO_CONFIRM."""
-        sock = socket.create_connection((self.ip(node_index), self.port), timeout=WAIT_TIMEOUT)
-        control.send_msg(sock, control.make_msg(control.HELLO, src))
-        return sock, control.recv_msg(sock)
+        """Ligação em bruto (pelo transporte em teste, a partir de 127.0.0.20) que envia HELLO como src e
+        lê a resposta, sem enviar HELLO_CONFIRM. Devolve (canal, resposta): close() abandona a ligação."""
+        transport = create_transport(self.TRANSPORT, self.ip(0), None, None, logging.getLogger("ott.test.raw"))
+        return transport.connect(self.ip(node_index), self.port,
+                                 control.make_msg(control.HELLO, src), WAIT_TIMEOUT)
 
     def watch_events(self, manager):
         events = []
@@ -221,7 +204,7 @@ class NeighborManagerTest(unittest.TestCase):
         self.assertTrue(wait_until(lambda: a.state.get_neighbor("O9") is not None))
         self.assertEqual(a.state.get_neighbor("O9").status, "connecting")
         self.assertEqual(a.state.count_up(), 0)
-        control.send_msg(sock, control.make_msg(control.HELLO_CONFIRM, "O9"))
+        sock.respond(control.make_msg(control.HELLO_CONFIRM, "O9"))
         self.assertTrue(wait_until(lambda: a.state.count_up() == 1))
         sock.close()
 
@@ -286,6 +269,55 @@ class NeighborManagerTest(unittest.TestCase):
         a.send_to("O2", control.make_msg("DESCONHECIDO", "O1"))
         self.assertTrue(wait_until(lambda: logged(b, "DESCONHECIDO de O1 sem handler")))
         self.assertEqual(b.state.count_up(), 1)
+
+
+class UdpNeighborManagerTest(_NeighborManagerTests, unittest.TestCase):
+    TRANSPORT = "udp"
+
+    def test_crash_without_close_detected_by_icmp(self):
+        """kill -9: o processo morre sem enviar nada. O kernel responde com ICMP "porta inacessível"
+        ao KEEPALIVE seguinte, e o vizinho é dado como perdido em menos de 1 s."""
+        a, b = self.make_node(1), self.make_node(2)
+        downs = []
+        a.add_down_listener(lambda nid, reason: downs.append((nid, reason)))
+        self.assertTrue(a.connect_to("O2", self.ip(2)))
+        self.assertTrue(wait_until(lambda: b.state.count_up() == 1))
+        b._listener.close()
+        b.state.get_neighbor("O1").channel._sock.close()    # sem CLOSE: como um crash
+        start = time.monotonic()
+        self.assertTrue(wait_until(lambda: a.state.count_up() == 0))
+        self.assertLess(time.monotonic() - start, 1.0)
+        self.assertTrue(wait_until(lambda: len(downs) == 1))
+        self.assertIn("ICMP", downs[0][1])
+
+
+class TcpNeighborManagerTest(_NeighborManagerTests, unittest.TestCase):
+    TRANSPORT = "tcp"
+
+    def test_accept_survives_temporary_error(self):
+        a, b = self.make_node(1), self.make_node(2)
+        real_sock = b._listener._sock
+
+        class FailsOnce:
+            def __init__(self):
+                self.failed = False
+
+            def accept(self):
+                if not self.failed:
+                    self.failed = True
+                    raise OSError("sem descritores livres")
+                return real_sock.accept()
+
+            def __getattr__(self, name):
+                return getattr(real_sock, name)
+
+        # Acordar a thread, bloqueada no accept() anterior, com uma ligação que falha o HELLO
+        b._listener._sock = FailsOnce()
+        with socket.create_connection((self.ip(2), self.port), timeout=WAIT_TIMEOUT):
+            pass
+        self.assertTrue(wait_until(lambda: b._listener._sock.failed or logged(b, "sem HELLO")))
+        self.assertTrue(a.connect_to("O2", self.ip(2)))
+        self.assertTrue(wait_until(lambda: logged(b, "sem descritores livres")))
 
 
 if __name__ == "__main__":

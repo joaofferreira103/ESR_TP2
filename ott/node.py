@@ -25,12 +25,15 @@ from ott.scheduler import Scheduler
 from ott.server import StreamServer, VideoError
 from ott.snapshot import build_snapshot, write_snapshot
 from ott.state import NodeState
+from ott.transport import udp
 from ott.transport.base import TransportError
 from ott.transport.tcp import TcpTransport
 
 
 def create_transport(kind, bind_ip, on_message, on_closed, logger):
     """Fábrica: o único sítio que escolhe a implementação do transporte de controlo."""
+    if kind == "udp":
+        return udp.UdpTransport(on_message, on_closed, logger, bind_ip)
     if kind == "tcp":
         return TcpTransport(on_message, on_closed, logger, bind_ip)
     raise ValueError(f"transporte de controlo desconhecido: {kind}")
@@ -43,9 +46,12 @@ class Node:
         self.bind_ip = bind_ip
         self.logger = get_logger(node_id)
         self.state = NodeState(node_id)
+        # Transporte de controlo entre vizinhos: o que o bootstrapper indicar no NEIGHBORS (register).
+        # O NeighborManager só cria o transporte em start(), já depois do registo
+        self.control_transport = config.CONTROL_TRANSPORT
         self.neighbors = NeighborManager(
             self.state, self.logger,
-            lambda on_message, on_closed: create_transport(config.CONTROL_TRANSPORT, bind_ip,
+            lambda on_message, on_closed: create_transport(self.control_transport, bind_ip,
                                                            on_message, on_closed, self.logger))
         self.scheduler = Scheduler(self.logger)
         self.probes = ProbeService(self.state, self.neighbors, self.scheduler, self.logger, bind_ip)
@@ -79,7 +85,8 @@ class Node:
     def register(self):
         """Pede a lista de vizinhos ao bootstrapper, tentando de novo até ele responder.
 
-        Devolve {id: ip}. Termina o programa se o bootstrapper responder ERROR.
+        Devolve {id: ip} e guarda em control_transport o transporte de controlo indicado pelo
+        bootstrapper. Termina o programa se o bootstrapper responder ERROR.
         """
         while True:
             try:
@@ -96,17 +103,21 @@ class Node:
             if reply["type"] != control.NEIGHBORS:
                 self.logger.error(f"resposta inesperada do bootstrapper: {reply['type']}")
                 sys.exit(1)
+            transport = reply.get("transport", config.CONTROL_TRANSPORT)
+            if transport not in config.CONTROL_TRANSPORTS:
+                self.logger.error(f"o bootstrapper pediu um transporte de controlo desconhecido: {transport}")
+                sys.exit(1)
+            self.control_transport = transport
             return {n["id"]: n["ip"] for n in reply["neighbors"]}
 
     def _request_neighbors(self):
-        """Um pedido REGISTER ao bootstrapper. Devolve a resposta; lança TransportError se falhar."""
-        # O bootstrapper fala sempre TCP. O canal nunca é arrancado, por isso não há callbacks
-        transport = create_transport("tcp", self.bind_ip, None, None, self.logger)
-        channel, reply = transport.connect(self.bootstrapper_ip, config.BOOTSTRAP_PORT,
-                                           control.make_msg(control.REGISTER, self.node_id),
-                                           config.BOOTSTRAP_REQUEST_TIMEOUT)
-        channel.close()
-        return reply
+        """Um pedido REGISTER ao bootstrapper. Devolve a resposta; lança TransportError se falhar.
+
+        O bootstrapper fala sempre UDP (pedido/resposta, sem canal), seja qual for o transporte de controlo.
+        """
+        return udp.request(self.bootstrapper_ip, config.BOOTSTRAP_PORT,
+                           control.make_msg(control.REGISTER, self.node_id),
+                           config.BOOTSTRAP_REQUEST_TIMEOUT, self.bind_ip)
 
     def _rebootstrap(self):
         """Último recurso da reparação: uma nova tentativa de arranque. Se falhar, a reparação tenta mais tarde."""
@@ -130,6 +141,7 @@ class Node:
         with self.state.lock:
             self.state.static_neighbors = static
         self.logger.info(f"vizinhos estáticos: {', '.join(f'{i} ({ip})' for i, ip in static.items()) or '(nenhum)'}")
+        self.logger.info(f"transporte de controlo: {self.control_transport.upper()} (indicado pelo bootstrapper)")
 
         # 3. Probes e listener de controlo (probes primeiro: um vizinho novo tem logo quem lhe responda)
         self.probes.start()

@@ -1,27 +1,30 @@
 """Bootstrapper: lê a topologia de um ficheiro JSON e responde a REGISTER com a lista de vizinhos.
 
-Uso: python3 -m ott.bootstrapper <ficheiro_topologia.json> [--bind <ip>]
+Uso: python3 -m ott.bootstrapper <ficheiro_topologia.json> [--bind <ip>] [--transport udp|tcp]
 
 O bootstrapper é apenas o ponto de encontro inicial: um nó novo não sabe onde estão os
 outros e pergunta-lhe a quem se deve ligar. Depois de receber a resposta, o nó nunca
 mais fala com ele. Por isso o bootstrapper:
 - não guarda estado sobre os nós (não sabe quem está vivo nem quem já se registou);
 - não calcula rotas, não deteta falhas e não reconstrói a rede.
-Tudo isso é distribuído entre os nós. Cada pedido é tratado de forma independente:
-lê REGISTER, responde NEIGHBORS (ou ERROR) e fecha a ligação.
+Tudo isso é distribuído entre os nós. Cada pedido é um datagrama UDP tratado de forma
+independente: REGISTER -> NEIGHBORS (ou ERROR). Um REGISTER repetido (resposta perdida) recebe a
+mesma resposta.
+
+O bootstrapper também diz aos nós que transporte usar no controlo entre vizinhos (campo
+"transport" do NEIGHBORS: "udp" por omissão, ou "tcp" com --transport tcp). Assim o transporte é
+escolhido num único sítio e a rede nunca fica com nós a falar transportes diferentes.
 """
 
 import argparse
 import ipaddress
 import json
 import signal
-import socket
-import threading
-import time
 
 from ott import config
 from ott.log import get_logger
 from ott.protocol import control
+from ott.transport.udp import RequestServer
 
 # Valor do campo src nas mensagens enviadas pelo bootstrapper
 BOOTSTRAPPER_ID = "bootstrapper"
@@ -68,62 +71,34 @@ def load_topology(path, logger):
 
 
 class Bootstrapper:
-    def __init__(self, nodes, logger, bind=config.ANY_IP, port=config.BOOTSTRAP_PORT):
+    def __init__(self, nodes, logger, bind=config.ANY_IP, port=config.BOOTSTRAP_PORT,
+                 transport=config.CONTROL_TRANSPORT):
+        if transport not in config.CONTROL_TRANSPORTS:
+            raise ValueError(f"transporte de controlo desconhecido: {transport}")
         self.nodes = nodes
         self.logger = logger
-        self.sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-        self.sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-        self.sock.bind((bind, port))
-        self.sock.listen()
+        self.transport = transport
+        self._server = RequestServer(bind, port, self._handle, logger)
         # Porta real (útil quando port=0, nos testes)
-        self.port = self.sock.getsockname()[1]
-        self._stopping = False
+        self.port = self._server.address[1]
 
     def serve_forever(self):
-        self.logger.info(f"bootstrapper à escuta em {self.sock.getsockname()[0]}:{self.port}, "
-                         f"{len(self.nodes)} nós na topologia")
-        while True:
-            try:
-                conn, addr = self.sock.accept()
-            except OSError as e:
-                if self._stopping:
-                    return
-                # Erro temporário (ex.: sem descritores livres): desistir deixava os nós sem bootstrapper
-                self.logger.warning(f"erro em accept(): {e}")
-                time.sleep(config.ACCEPT_RETRY_DELAY)
-                continue
-            threading.Thread(target=self._handle, args=(conn, addr), daemon=True).start()
+        self.logger.info(f"bootstrapper (UDP) à escuta em {self._server.address[0]}:{self.port}, "
+                         f"{len(self.nodes)} nós na topologia, controlo entre vizinhos em {self.transport.upper()}")
+        self._server.serve_forever()
 
     def stop(self):
-        self._stopping = True
-        try:
-            # Em Linux, close() sozinho não acorda uma thread bloqueada em accept(); shutdown() acorda
-            self.sock.shutdown(socket.SHUT_RDWR)
-        except OSError:
-            pass
-        self.sock.close()
+        self._server.stop()
 
-    def _handle(self, conn, addr):
-        """Trata um pedido: REGISTER -> NEIGHBORS | ERROR, e fecha a ligação."""
-        with conn:
-            conn.settimeout(config.BOOTSTRAP_REQUEST_TIMEOUT)
-            try:
-                msg = control.recv_msg(conn)
-                if msg is None:
-                    self.logger.warning(f"{addr[0]} fechou a ligação sem enviar REGISTER")
-                    return
-                control.validate(msg)
-                reply = self._reply_to(msg)
-                control.send_msg(conn, reply)
-            except (OSError, control.ProtocolError) as e:
-                self.logger.warning(f"pedido de {addr[0]} falhou: {e}")
-                return
-
+    def _handle(self, msg, ip):
+        """Trata um pedido: REGISTER -> NEIGHBORS | ERROR."""
+        reply = self._reply_to(msg)
         if reply["type"] == control.NEIGHBORS:
             names = ", ".join(n["id"] for n in reply["neighbors"]) or "(nenhum)"
-            self.logger.info(f"REGISTER de {msg['src']} ({addr[0]}) -> NEIGHBORS [{names}]")
+            self.logger.info(f"REGISTER de {msg['src']} ({ip}) -> NEIGHBORS [{names}]")
         else:
-            self.logger.warning(f"{msg['type']} de {msg['src']} ({addr[0]}) -> ERROR {reply['reason']}")
+            self.logger.warning(f"{msg['type']} de {msg['src']} ({ip}) -> ERROR {reply['reason']}")
+        return reply
 
     def _reply_to(self, msg):
         if msg["type"] != control.REGISTER:
@@ -132,13 +107,16 @@ class Bootstrapper:
         if node is None:
             return control.make_msg(control.ERROR, BOOTSTRAPPER_ID, reason="unknown node")
         neighbors = [{"id": n, "ip": self.nodes[n]["ip"]} for n in node["neighbors"]]
-        return control.make_msg(control.NEIGHBORS, BOOTSTRAPPER_ID, neighbors=neighbors)
+        return control.make_msg(control.NEIGHBORS, BOOTSTRAPPER_ID, neighbors=neighbors, transport=self.transport)
 
 
 def main():
     parser = argparse.ArgumentParser(description="Bootstrapper do overlay OTT")
     parser.add_argument("topology", help="ficheiro JSON com a topologia")
     parser.add_argument("--bind", default=config.ANY_IP, help="IP onde escutar (por omissão 0.0.0.0)")
+    parser.add_argument("--transport", choices=config.CONTROL_TRANSPORTS, default=config.CONTROL_TRANSPORT,
+                        help=f"transporte de controlo entre vizinhos, comunicado aos nós "
+                             f"(por omissão {config.CONTROL_TRANSPORT})")
     args = parser.parse_args()
 
     # Um processo lançado em background por um script (cmd &) começa com o SIGINT ignorado:
@@ -154,7 +132,7 @@ def main():
         logger.error(f"topologia inválida: {e}")
         raise SystemExit(1)
 
-    bootstrapper = Bootstrapper(nodes, logger, bind=args.bind)
+    bootstrapper = Bootstrapper(nodes, logger, bind=args.bind, transport=args.transport)
     try:
         bootstrapper.serve_forever()
     except KeyboardInterrupt:

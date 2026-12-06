@@ -12,7 +12,7 @@ from ott.neighbors import NeighborManager
 from ott.protocol import control
 from ott.scheduler import Scheduler
 from ott.state import Neighbor, NodeState
-from ott.transport.tcp import TcpTransport
+from ott.node import create_transport
 from tests.test_neighbors import wait_until
 
 BASE_IP = 40
@@ -312,8 +312,9 @@ class LinkCostTest(unittest.TestCase):
         self.assertGreater(self.cost(self.ready(srtt=0.0, rttvar=0.0)), 0)
 
 
-def free_tcp_port():
-    """Porta TCP livre em todos os IPs dos nós destes testes (127.0.0.41 a 127.0.0.50)."""
+def free_control_port():
+    """Porta livre em TCP e em UDP em todos os IPs dos nós destes testes (127.0.0.41 a 127.0.0.50):
+    serve para o controlo, seja qual for o transporte."""
     while True:
         with socket.socket() as s:
             s.bind(("127.0.0.1", 0))
@@ -322,6 +323,8 @@ def free_tcp_port():
             for index in range(1, 11):
                 with socket.socket() as s:
                     s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+                    s.bind((f"127.0.0.{BASE_IP + index}", port))
+                with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
                     s.bind((f"127.0.0.{BASE_IP + index}", port))
             return port
         except OSError:
@@ -352,7 +355,8 @@ class _TestNode:
         self.logger.propagate = False
         self.logger.addHandler(logging.NullHandler())
         self.state = NodeState(self.id)
-        factory = lambda on_message, on_closed: TcpTransport(on_message, on_closed, self.logger, self.ip)
+        factory = lambda on_message, on_closed: create_transport(config.CONTROL_TRANSPORT, self.ip,
+                                                                 on_message, on_closed, self.logger)
         self.manager = NeighborManager(self.state, self.logger, factory, port=control_port)
         self.scheduler = Scheduler(self.logger)
         self.probes = ProbeService(self.state, self.manager, self.scheduler, self.logger,
@@ -443,7 +447,7 @@ class LocalPauseTest(unittest.TestCase):
 
 class ProbeServiceTest(unittest.TestCase):
     def setUp(self):
-        self.control_port = free_tcp_port()
+        self.control_port = free_control_port()
         self.probe_port = free_udp_port()
         self.nodes = []
 

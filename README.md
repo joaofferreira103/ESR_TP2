@@ -29,6 +29,7 @@ Numa só máquina, cada nó usa o seu IP de loopback (127.0.0.11, 127.0.0.12, ..
 ```bash
 scripts/run_local.sh configs/local_cenario2.json              # bootstrapper + todos os nós, em background
 scripts/run_local.sh configs/local_cenario2.json --reverse --boot-last   # nós por ordem inversa, bootstrapper no fim
+scripts/run_local.sh configs/local_cenario2.json --tcp       # controlo entre vizinhos em TCP (por omissão UDP)
 
 echo vizinhos > logs/O3.cmd     # o estado de O3 aparece em logs/O3.out
 echo metricas > logs/O3.cmd     # SRTT, RTTVAR, perda, amostras, capacidade e custo por vizinho
@@ -84,7 +85,7 @@ Configurar um link de cada vez (duplo clique no link) e ler o resultado com `met
 | 2 | Jitter num link | RTTVAR sobe | Com 5 ms de jitter: RTTVAR de 3 a 4 ms | A capacidade estimada pode descer para valores falsos (1,3 a 1,9 Mbit/s) ou ficar sem estimativa. Com 20 ms de atraso e 5 ms de jitter, o custo foi de 37 ms, dos quais cerca de 10 ms vêm dessa capacidade falsa |
 | 3 | 10% de perda | Perda de cerca de 0,1 se a perda só se aplicar a um sentido, ou de cerca de 0,19 se se aplicar aos dois (1 − 0,9²), ao fim de cerca de 13 s (10 s de janela + 3 s até um probe contar como perdido) | 12% a 19%, cerca de 19% acumulado; custo de 20,5 ms com 19% de perda | A janela de 50 probes oscila cerca de 5 pontos. O custo sobe 1 ms por cada 1% de perda, mesmo com atraso quase nulo |
 | 4 | Limitar um link a 1 Mbps | Capacidade cerca de 1 Mbps (esperar até 45 s pelas 9 estimativas) e custo sobe cerca de 20 ms | `netem`: 1,0 Mbit/s, custo 31 ms. `tbf` com burst de 3000 bytes: 1,0 Mbit/s e custo 22 ms, mas numa corrida 202 Mbit/s | Se a capacidade sair muito alta, o limitador deixou passar o par numa rajada: ver `tc qdisc show` no nó |
-| 5 | Matar um nó | Com `kill -9` ou `sair`: os vizinhos detetam de imediato, porque o TCP fecha ou chega um LEAVE. Sem fecho de TCP (link cortado ou `kill -STOP`): detetam em cerca de 3 s, com o motivo "sem resposta aos probes" | `kill -9`: 4 ms. `kill -STOP`: 3,05 s | Para testar os 3 s, usar `kill -STOP` ou cortar o link, não `kill -9` |
+| 5 | Matar um nó | Com `kill -9` ou `sair`: os vizinhos detetam de imediato, porque chega um ICMP "porta inacessível" (UDP; no TCP, a ligação fecha) ou um LEAVE. Sem resposta do kernel (link cortado ou `kill -STOP`): detetam em cerca de 3 s, com o motivo "sem resposta aos probes" | `kill -9`: 4 ms. `kill -STOP`: 3,05 s | Para testar os 3 s, usar `kill -STOP` ou cortar o link, não `kill -9` |
 | 6 | Isolar um nó: matar todos os seus vizinhos | O nó mede os candidatos e liga-se ao melhor; `vizinhos` mostra um vizinho "dinâmico". Os outros nós que perderam vizinhos, mas não ficaram isolados, não criam arestas ("sem aresta nova" no log) | 3 ms; 500 ms com um candidato morto | Sem candidatos (o único vizinho não tinha outros vizinhos), o nó volta ao bootstrapper |
 
 Para ver a reparação no log: `grep -E "isolado|reparação|sem aresta nova" logs/<ID>.log`
@@ -115,9 +116,9 @@ Histerese na troca de rota (erros 6 e 7): feita, ver abaixo. Fica em aberto a de
 
 O que foi feito antes destes testes:
 - Probes UDP com SRTT, RTTVAR e perda por link; capacidade por packet pair; função de custo com os modos `full`, `latency` e `hops`.
-- Deteção de falhas também sem fecho da ligação TCP (3 s sem resposta aos probes).
+- Deteção de falhas também quando o vizinho não responde de todo (3 s sem resposta aos probes).
 - Gossip de vizinhos e autorreparação: só se cria uma aresta nova quando um nó fica isolado.
-- Comunicação de controlo atrás de uma camada abstrata (`ott/transport/`), com TCP como implementação atual.
+- Comunicação de controlo atrás de uma camada abstrata (`ott/transport/`): UDP com fiabilidade própria (`udp.py`: ACK, retransmissão, ordem, sem duplicados) por omissão, ou TCP (`tcp.py`) com `--transport tcp` no bootstrapper, que comunica a escolha aos nós.
 
 ## Árvores de distribuição (Fases 3 e 4, plano de controlo)
 
@@ -148,8 +149,8 @@ Depois abre-se http://localhost:8080 no browser da VM. Clicar num nó mostra as 
 Funciona (testado com `python3 -m unittest discover tests` e com os cenários 1 e 2 em local):
 - Bootstrapper: lê e valida a topologia, responde a REGISTER com os vizinhos (ou ERROR para nós desconhecidos) e não intervém depois do arranque.
 - Arranque dos nós em qualquer ordem, incluindo antes do bootstrapper (novas tentativas de registo a cada 2 s) e antes dos vizinhos (novas tentativas de ligação a cada 5 s).
-- Ligações de controlo TCP com HELLO / HELLO_ACK / HELLO_REJECT ("full" acima de X_MAX vizinhos, "duplicate" para ligações repetidas); ligações simultâneas resolvidas pela regra do ID menor.
-- Saída limpa (`sair`, Ctrl+C) com LEAVE; falha de um nó (crash) detetada pelos vizinhos através do fecho da ligação TCP; religação automática quando o nó volta.
+- Ligações de controlo (UDP fiável ou TCP) com HELLO / HELLO_ACK / HELLO_REJECT ("full" acima de X_MAX vizinhos, "duplicate" para ligações repetidas); ligações simultâneas resolvidas pela regra do ID menor.
+- Saída limpa (`sair`, Ctrl+C) com LEAVE; falha de um nó (crash) detetada pelos vizinhos de imediato (ICMP "porta inacessível" no UDP, fecho da ligação no TCP); religação automática quando o nó volta.
 - Fila de envio e thread escritora por vizinho; despacho das mensagens recebidas para handlers registados.
 
 Fica para as fases seguintes:
