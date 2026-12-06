@@ -1,7 +1,8 @@
 """Protocolo de controlo: enquadramento (4 bytes de tamanho + JSON), construção e validação de mensagens.
 
-TCP (controlo): cada mensagem é [tamanho u32 big-endian][JSON UTF-8].
-UDP (probes): cada datagrama é um JSON, sem prefixo (o datagrama já delimita a mensagem).
+TCP (controlo, transporte alternativo): cada mensagem é [tamanho u32 big-endian][JSON UTF-8].
+UDP (probes, bootstrapper e controlo): cada datagrama leva um JSON, sem prefixo (o datagrama já
+delimita a mensagem); no controlo, o JSON vai depois do cabeçalho do transporte (ott/transport/udp.py).
 """
 
 import json
@@ -120,10 +121,10 @@ def recv_msg(sock):
 
 
 def encode_udp(msg_dict):
-    """Codifica uma mensagem para um datagrama UDP (probes): JSON sem prefixo."""
+    """Codifica uma mensagem para um datagrama UDP: JSON sem prefixo."""
     return _encode_json(msg_dict)
 
 
 def decode_udp(data):
-    """Descodifica um datagrama UDP (probes). Lança ProtocolError se o JSON for inválido."""
+    """Descodifica um datagrama UDP. Lança ProtocolError se o JSON for inválido."""
     return _decode_json(data)

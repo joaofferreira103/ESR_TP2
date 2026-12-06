@@ -15,6 +15,7 @@ from ott.protocol import control
 from ott.state import NodeState
 from ott.transport.base import ControlChannel, ControlListener, ControlTransport, TransportError
 from ott.transport.tcp import TcpTransport
+from ott.transport.udp import UdpTransport
 
 WAIT_TIMEOUT = 3.0
 _STOP = object()
@@ -266,13 +267,19 @@ class TransportIsolationTest(unittest.TestCase):
             self.assertNotIn("socket", self.imported_modules(path), path)
 
     def test_only_node_factory_imports_tcp(self):
-        for path in ("ott/neighbors.py", "ott/state.py", "ott/repair.py"):
+        for path in ("ott/neighbors.py", "ott/state.py", "ott/repair.py", "ott/bootstrapper.py"):
             self.assertNotIn("ott.transport.tcp", self.imported_modules(path), path)
 
+    def test_no_socket_in_bootstrapper(self):
+        """Incoerência 4: o bootstrapper também passa pela camada de transporte."""
+        self.assertNotIn("socket", self.imported_modules("ott/bootstrapper.py"))
+
     def test_factory_chooses_implementation(self):
-        self.assertEqual(config.CONTROL_TRANSPORT, "tcp")
-        transport = create_transport("tcp", "127.0.0.1", None, None, logging.getLogger("ott.test"))
-        self.assertIsInstance(transport, TcpTransport)
+        self.assertEqual(config.CONTROL_TRANSPORT, "udp")
+        self.assertEqual(set(config.CONTROL_TRANSPORTS), {"udp", "tcp"})
+        logger = logging.getLogger("ott.test")
+        self.assertIsInstance(create_transport("udp", "127.0.0.1", None, None, logger), UdpTransport)
+        self.assertIsInstance(create_transport("tcp", "127.0.0.1", None, None, logger), TcpTransport)
         with self.assertRaises(ValueError):
             create_transport("pombo-correio", "127.0.0.1", None, None, logging.getLogger("ott.test"))
 

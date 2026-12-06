@@ -9,7 +9,7 @@
 #   cmd <ID> <comando>   envia um comando ao nó (vizinhos|metricas|candidatos|rotas|sair, ou com fluxo:
 #                        "ativar O1/filmeA", "desativar O1/filmeA", "ping O1/filmeA"; nos clientes
 #                        "--client --no-gui": "ver", "ver O1/filmeA", "parar", "qoe") e mostra a resposta
-#   crash <ID>           kill -9: falha com fecho do TCP (deteção imediata)
+#   crash <ID>           kill -9: deteção quase imediata (ICMP "porta inacessível" no UDP; fecho da ligação no TCP)
 #   freeze <ID>          kill -STOP: falha silenciosa (deteção pelos probes em cerca de 3 s)
 #   unfreeze <ID>        kill -CONT
 #
@@ -17,6 +17,8 @@
 #   CONFIG=configs/core_ott.json   topologia; cada nó tem "core_node" (nome do nó no CORE) e,
 #                                  opcionalmente, "args" (ex.: ["--server"]); "bootstrapper" diz onde corre o bootstrapper
 #   SESSION=/tmp/pycore.N          sessão do CORE (por omissão, a mais recente)
+#   TRANSPORT=udp|tcp              transporte de controlo entre vizinhos (por omissão udp), passado ao
+#                                  bootstrapper, que o comunica aos nós. Ex.: sudo TRANSPORT=tcp scripts/core.sh start
 #
 # Saída: logs/<ID>.log (log do nó) e logs/<ID>.out (stdout/stderr, inclui as respostas aos comandos).
 # Os FIFOs e PIDs ficam em <pasta acima do projeto>/.ott_run, fora da pasta partilhada (o vboxsf não suporta FIFOs).
@@ -141,7 +143,7 @@ case "$CMD" in
         if ! running bootstrapper; then
             if [ $# -eq 0 ]; then rm -f logs/*.log logs/*.out logs/estado/*.json; fi   # arranque completo: logs e estados limpos
             wait_routes
-            launch bootstrapper "$BOOT_NODE" -m ott.bootstrapper "$CONFIG"
+            launch bootstrapper "$BOOT_NODE" -m ott.bootstrapper "$CONFIG" --transport "${TRANSPORT:-udp}"
         fi
         for id in $IDS; do
             launch "$id" "$(core_node_of "$id")" -m ott.node "$id" "$BOOT_IP" $(args_of "$id")

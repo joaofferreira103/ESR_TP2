@@ -2,7 +2,7 @@
 # Arranca UM nó do ficheiro de topologia, em background, para testes locais.
 # Uso: scripts/start_node.sh <ficheiro_topologia> <ID> [opções extra do ott.node, ex.: --server]
 #
-# - IP (--bind) lido do ficheiro de topologia; bootstrapper em 127.0.0.1.
+# - IP (--bind) lido do ficheiro de topologia; bootstrapper em 127.0.0.1 (é ele que diz o transporte de controlo).
 # - logs/<ID>.log: log do nó (escrito pelo próprio nó)
 #   logs/<ID>.out: stdout/stderr do processo (inclui tracebacks, se houver)
 #   logs/<ID>.pid: PID do processo

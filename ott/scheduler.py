@@ -2,7 +2,7 @@
 seguintes, anúncios, probes, renovações e expirações).
 
 Todas as tarefas correm na mesma thread, uma de cada vez: têm de ser rápidas e não podem bloquear
-(enviar por TCP através das filas dos vizinhos, nunca diretamente no socket).
+(enviar pelo canal de controlo, através das filas dos vizinhos, nunca diretamente no socket).
 """
 
 import threading

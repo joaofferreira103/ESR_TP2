@@ -1,1 +1,1 @@
-"""Protocolos do overlay: mensagens de controlo (TCP/JSON) e pacotes de dados (UDP/binário)."""
+"""Protocolos do overlay: mensagens de controlo (JSON, sobre UDP ou TCP) e pacotes de dados (UDP/binário)."""

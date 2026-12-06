@@ -1,7 +1,6 @@
 """Testes da autorreparação: gossip, regra do docente (só quando isolado) e fallback para o bootstrapper."""
 
 import logging
-import socket
 import threading
 import time
 import unittest
@@ -9,12 +8,12 @@ from unittest import mock
 
 from ott import config
 from ott.bootstrapper import Bootstrapper
-from ott.node import Node
+from ott.node import Node, create_transport
 from ott.protocol import control
 from ott.repair import OverlayRepair, candidates_text
 from ott.scheduler import Scheduler
 from ott.state import Neighbor, NodeState
-from tests.test_metrics import _TestNode, free_tcp_port as free_port, free_udp_port
+from tests.test_metrics import _TestNode, free_control_port as free_port, free_udp_port
 from tests.test_neighbors import wait_until
 
 
@@ -386,8 +385,14 @@ class RepairIntegrationTest(unittest.TestCase):
 
         o6 = self.make_node(6)
         o6.state.static_neighbors = {"O4": o4.ip, "O10": o10.ip}
-        self.assertTrue(o6.manager.connect_to("O4", o4.ip))
-        self.assertTrue(o6.manager.connect_to("O10", o10.ip))
+        # Quando O4 recebe o O6 de volta, fecha a aresta dinâmica, e o O10, sem vizinhos, liga-se logo ao seu
+        # estático O6: a tentativa do O6 pode cruzar-se com a dele e perder pela regra do ID menor ("O10" < "O6").
+        # O que interessa é o estado final, não quem iniciou cada ligação
+        o6.manager.connect_to("O4", o4.ip)
+        if not o6.manager.connect_to("O10", o10.ip):
+            self.assertTrue(wait_until(lambda: o6.state.get_neighbor("O10") is not None
+                                       and o6.state.get_neighbor("O10").status == "up"),
+                            self.diagnose(o4, o10, o6))
         for node in (o4, o10):
             self.assertTrue(wait_until(lambda: [n.id for n in node.state.up_neighbors()] == ["O6"]),
                             self.diagnose(o4, o10, o6))
@@ -428,9 +433,11 @@ class RepairIntegrationTest(unittest.TestCase):
             self.gossip(o8)
             self.assertTrue(wait_until(lambda: o5.state.neighbor_degrees.get("O8") == 2))
 
-            raw = socket.create_connection((o5.ip, self.control_port), timeout=3)
-            control.send_msg(raw, control.make_msg(control.HELLO, "O4"))
-            self.assertEqual(control.recv_msg(raw)["type"], control.HELLO_ACK)
+            # HELLO "em bruto" de O4 (pelo transporte em uso), sem HELLO_CONFIRM
+            raw_transport = create_transport(config.CONTROL_TRANSPORT, o4.ip, None, None, o4.logger)
+            raw, reply = raw_transport.connect(o5.ip, self.control_port,
+                                               control.make_msg(control.HELLO, "O4"), 3)
+            self.assertEqual(reply["type"], control.HELLO_ACK)
             # Durante o handshake: 3 ligações (X_MAX + 1), a aresta dinâmica continua
             self.assertEqual(sorted(n.id for n in o5.state.up_neighbors()), ["O3", "O8"])
             self.assertEqual(o5.state.get_neighbor("O4").status, "connecting")

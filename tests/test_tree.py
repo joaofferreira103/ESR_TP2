@@ -13,7 +13,7 @@ from ott.protocol import control
 from ott.routing import (LOCAL, RENEWAL, RoutingService, RoutingTable, improves_enough)
 from ott.scheduler import Scheduler
 from ott.state import Neighbor, NodeState
-from tests.test_metrics import _TestNode, free_tcp_port as free_port, free_udp_port
+from tests.test_metrics import _TestNode, free_control_port as free_port, free_udp_port
 from tests.test_neighbors import wait_until
 from tests.test_repair import _Lines
 

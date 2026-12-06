@@ -31,10 +31,12 @@ from ott.transport.base import TransportError
 
 class NeighborManager:
     def __init__(self, state, logger, transport_factory, port=config.CONTROL_PORT):
-        """transport_factory(on_message, on_closed) devolve o ControlTransport a usar."""
+        """transport_factory(on_message, on_closed) devolve o ControlTransport a usar. Só é chamada em
+        start(): no nó, o transporte só se sabe depois do registo no bootstrapper."""
         self.state = state
         self.logger = logger
-        self.transport = transport_factory(self._on_channel_message, self._on_channel_closed)
+        self._transport_factory = transport_factory
+        self.transport = None
         self.port = port            # porta de controlo (a mesma em todos os nós)
         self._handlers = {}         # tipo de mensagem -> função(neighbor_id, msg)
         self._up_listeners = []     # funções(neighbor_id)
@@ -82,7 +84,8 @@ class NeighborManager:
     # --- Arranque e paragem ---
 
     def start(self):
-        """Abre o listener de controlo, que passa a entregar as ligações de entrada."""
+        """Cria o transporte e abre o listener de controlo, que passa a entregar as ligações de entrada."""
+        self.transport = self._transport_factory(self._on_channel_message, self._on_channel_closed)
         self._listener = self.transport.listen(self.port, self._handle_incoming)
         self._listener.start()
 

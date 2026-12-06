@@ -6,26 +6,40 @@ Unidades: tempos em segundos, salvo indicação em contrário; custos em milisse
 # --- Protocolo ---
 ANY_IP = "0.0.0.0"                # endereço de bind em todas as interfaces (por omissão, no CORE)
 PROTOCOL_VERSION = 1             # versão incluída em todas as mensagens (campo "v" / byte de versão)
-MAX_CONTROL_MSG = 1024 * 1024    # tamanho máximo de uma mensagem de controlo, em bytes (1 MB)
+MAX_CONTROL_MSG = 1024 * 1024    # tamanho máximo de uma mensagem de controlo em TCP, em bytes (1 MB)
 TTL = 16                         # TTL inicial dos pacotes de dados, em saltos
-CONTROL_TRANSPORT = "tcp"        # implementação do transporte de controlo entre vizinhos (ott/transport/)
+CONTROL_TRANSPORT = "udp"        # transporte de controlo por omissão do bootstrapper ("udp" ou "tcp"), que o comunica aos nós
+CONTROL_TRANSPORTS = ("udp", "tcp")  # implementações disponíveis (ott/transport/)
 
 # --- Portas ---
-BOOTSTRAP_PORT = 4999            # TCP: bootstrapper (REGISTER -> NEIGHBORS)
-CONTROL_PORT = 5000              # TCP: controlo entre vizinhos
+BOOTSTRAP_PORT = 4999            # UDP: bootstrapper (REGISTER -> NEIGHBORS)
+CONTROL_PORT = 5000              # UDP (ou TCP, se o bootstrapper o pedir): controlo entre vizinhos (no UDP, só os HELLO)
 DATA_PORT = 5001                 # UDP: plano de dados
 PROBE_PORT = 5002                # UDP: probes (métricas e heartbeat)
 
 # --- Arranque e vizinhos ---
 BOOTSTRAP_RETRY_INTERVAL = 2.0   # s: intervalo entre tentativas de contactar o bootstrapper
-BOOTSTRAP_REQUEST_TIMEOUT = 5.0  # s: tempo máximo que o bootstrapper espera pelo REGISTER numa ligação
-ACCEPT_RETRY_DELAY = 0.1         # s: espera depois de um erro em accept() (ex.: sem descritores livres)
+BOOTSTRAP_REQUEST_TIMEOUT = 5.0  # s: tempo máximo à espera da resposta do bootstrapper (com repetições do REGISTER)
+ACCEPT_RETRY_DELAY = 0.1         # s: espera depois de um erro em accept() do TCP (ex.: sem descritores livres)
 HELLO_TIMEOUT = 3.0              # s: tempo máximo à espera de HELLO_ACK / HELLO_REJECT, e depois do HELLO_CONFIRM
-LISTEN_BACKLOG = 8               # ligações: fila do listen() de controlo (limita as ligações velhas acumuladas)
+LISTEN_BACKLOG = 8               # ligações: fila do listen() de controlo TCP (limita as ligações velhas acumuladas)
 LEAVE_FLUSH_TIMEOUT = 1.0        # s: tempo máximo à espera que os LEAVE saiam antes de fechar as ligações
 RECONNECT_INTERVAL = 5.0         # s: intervalo entre tentativas de ligar a vizinhos estáticos em falta
 X_MAX = 4                        # nº máximo de vizinhos (acima disto, HELLO_REJECT)
-SEND_QUEUE_MAX = 1000            # mensagens: tamanho da fila de envio TCP por vizinho (cheia = fecha a ligação)
+SEND_QUEUE_MAX = 1000            # mensagens: fila de envio por vizinho, em voo incluídas (cheia = fecha a ligação)
+
+# --- Transporte de controlo UDP (ott/transport/udp.py) ---
+UDP_WINDOW = 32                  # mensagens: máximo em voo (sem ACK) por canal; também a janela de receção
+UDP_RTO_INITIAL = 0.5            # s: RTO antes da primeira medição de RTT
+UDP_RTO_MIN = 0.1                # s: RTO mínimo (o RTO é SRTT + 4 x RTTVAR, como no TCP)
+UDP_RTO_MAX = 2.0                # s: RTO máximo, também depois de duplicar a cada retransmissão
+UDP_MAX_RETRIES = 8              # retransmissões da mesma mensagem sem ACK antes de dar o canal como falhado (~10 s)
+UDP_KEEPALIVE_INTERVAL = 0.2     # s: segmento vazio quando não há nada a enviar (o ICMP de um vizinho morto chega logo)
+UDP_RECV_TIMEOUT = 0.5           # s: espera máxima das threads de receção antes de ver se devem parar
+UDP_MAX_SEGMENT = 65507          # bytes: maior datagrama UDP possível (buffer de receção)
+UDP_MAX_PAYLOAD = 65507 - 14     # bytes: maior mensagem de controlo (JSON) num segmento (o IP fragmenta acima do MTU)
+UDP_HELLO_MEMORY = 30.0          # s: tempo durante o qual um HELLO repetido é reconhecido (não cria outro canal)
+UDP_REQUEST_RETRY = 0.5          # s: intervalo entre repetições do REGISTER ao bootstrapper
 
 # --- Métricas ---
 PROBE_INTERVAL = 0.2             # s: intervalo entre probes enviados a cada vizinho
