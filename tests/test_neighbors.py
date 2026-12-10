@@ -8,6 +8,7 @@ import unittest
 from unittest import mock
 
 from ott import config
+from ott.metrics import LinkMetrics
 from ott.neighbors import NeighborManager
 from ott.protocol import control
 from ott.state import NodeState
@@ -322,6 +323,21 @@ class TcpNeighborManagerTest(_NeighborManagerTests, unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class HeardTest(unittest.TestCase):
+    def test_any_message_is_a_sign_of_life(self):
+        """Erro 9: uma mensagem de controlo do vizinho conta para a deteção de falhas (sem rede)."""
+        logger = logging.getLogger(f"ott.test.{self.id()}")
+        logger.propagate = False
+        state = NodeState("O3")
+        manager = NeighborManager(state, logger, lambda on_message, on_closed: None)
+        metrics = LinkMetrics(now=0.0)
+        state.link_metrics["O5"] = metrics
+        manager.register_handler(control.ACTIVATE, lambda neighbor_id, msg: None)
+        manager._on_channel_message("O5", control.make_msg(control.ACTIVATE, "O5", flow="O1/filmeA"))
+        self.assertIsNotNone(metrics.last_heard_time)
+        self.assertLess(metrics.silent_for(metrics.last_heard_time + 1), config.DEAD_TIMEOUT)
 
 
 class ReconnectOnDownTest(unittest.TestCase):

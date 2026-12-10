@@ -124,6 +124,20 @@ class LinkMetricsTest(unittest.TestCase):
         m.on_reply(1, 12.5)
         self.assertEqual(m.silent_for(13.0), 0.5)
 
+    def test_data_and_messages_are_signs_of_life(self):
+        """Erro 9: link congestionado, as respostas aos probes deixam de chegar a tempo, mas chegam dados."""
+        m = LinkMetrics(now=0.0)
+        m.on_probe_sent(1, 1.0)
+        m.on_reply(1, 1.001)
+        m.record_data_bytes(9000, 3.5)                  # vídeo deste vizinho, atrasado na fila
+        m.heard(4.5)                                    # e uma mensagem de controlo
+        self.assertAlmostEqual(m.silent_for(5.0), 0.5)
+        self.assertLess(m.silent_for(5.0), config.DEAD_TIMEOUT)
+        m.heard(2.0)                                    # um sinal mais antigo não faz recuar
+        self.assertAlmostEqual(m.silent_for(5.0), 0.5)
+        self.assertEqual(m.samples, 1)                  # só as respostas aos probes contam para o RTT
+        self.assertGreater(m.silent_for(4.5 + config.DEAD_TIMEOUT + 0.1), config.DEAD_TIMEOUT)   # nó parado: morto
+
 
 def pair_capacity_interval(bits_per_second):
     """Intervalo entre as chegadas de um par num link com esta capacidade."""

@@ -77,6 +77,27 @@ class ViewerTest(unittest.TestCase):
         self.assertEqual(positions, {})
         self.assertEqual(len(ids), 10)
 
+    def test_snapshot_without_client_has_no_client_section(self):
+        self.assertIsNone(build_snapshot(make_state(), now=2.0)["client"])
+
+    def test_snapshot_with_client(self):
+        class FakeClient:
+            def snapshot(self):
+                return {"flow": "O1/filmeA", "buffer": 5}
+        self.assertEqual(build_snapshot(make_state(), now=2.0, client=FakeClient())["client"]["buffer"], 5)
+
+    def test_buffer_history_keeps_new_states_of_the_last_minute(self):
+        with tempfile.TemporaryDirectory() as d:
+            viewer = Viewer("configs/core_streaming.json", "topologias/topologia_ott.xml", d)
+            client = {"flow": "O1/filmeA", "state": "a reproduzir", "buffer": 5, "buffer_min": 4, "buffer_max": 6}
+            for t, buffer in ((1000.0, 5), (1000.0, 5), (1001.0, 3), (1100.0, 2)):
+                with open(os.path.join(d, "O9.json"), "w") as f:
+                    json.dump({"id": "O9", "time": t, "client": dict(client, buffer=buffer)}, f)
+                state = viewer.state(now=t)
+            # O estado repetido (mesmo instante) não entra; os de há mais de VIEWER_HISTORY saem
+            self.assertEqual([p[:2] for p in state["history"]["O9"]], [[1100.0, 2]])
+            json.dumps(state)
+
     def test_state_and_page(self):
         with tempfile.TemporaryDirectory() as d:
             viewer = Viewer("configs/core_arvores.json", "topologias/topologia_ott.xml", d)

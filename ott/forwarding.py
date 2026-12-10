@@ -15,6 +15,11 @@ Por cada pacote recebido na porta DATA_PORT:
 4. TTL: um pacote com TTL 0 já não é reenviado (protege dos ciclos momentâneos entre rondas);
 5. replicar: uma cópia para cada vizinho dos Destinos, com src = este nó e TTL - 1.
 
+Make-before-break (Fase 6): durante uma troca de Origem o RPF aceita também a Origem antiga (a tabela
+decide, RoutingTable.data_from), e os pacotes que chegam repetidos pelos dois caminhos (seq já visto)
+são descartados. O 1.º pacote pela Origem nova termina a troca: a tabela pede o DEACTIVATE à antiga, que
+o plano de dados manda enviar com on_actions (fora do lock).
+
 O servidor gera os pacotes (ott.server) com send_from_server, que só envia para os Destinos da rota
 local do fluxo: sem clientes não há Destinos, e sem Destinos não há tráfego.
 
@@ -35,10 +40,11 @@ from ott.protocol.data import TYPE_DATA, pack_data, seq_restarted, unpack_data
 from ott.routing import LOCAL
 
 # Contadores por fluxo, para o comando "dados" e para os logs
-COUNTERS = ("sent", "received", "forwarded", "rpf", "ttl", "no_route", "delivered", "lost", "late")
+COUNTERS = ("sent", "received", "forwarded", "rpf", "ttl", "no_route", "duplicate", "delivered", "lost", "late")
 COUNTER_NAMES = {
     "sent": "gerados", "received": "recebidos", "forwarded": "reenviados", "rpf": "descartados RPF",
-    "ttl": "descartados TTL", "no_route": "sem rota", "delivered": "entregues ao cliente",
+    "ttl": "descartados TTL", "no_route": "sem rota",
+    "duplicate": "repetidos (make-before-break)", "delivered": "entregues ao cliente",
     "lost": "perdidos (buracos no seq)", "late": "atrasados/duplicados",
 }
 
@@ -47,8 +53,11 @@ LocalPacket = collections.namedtuple("LocalPacket", ["flow", "seq", "timestamp_m
 
 
 class DataPlane:
-    def __init__(self, state, logger, bind_ip=config.ANY_IP, port=config.DATA_PORT):
+    def __init__(self, state, logger, bind_ip=config.ANY_IP, port=config.DATA_PORT, on_actions=None):
         self.state = state
+        # Chamada (sem o lock) quando a tabela de rotas tem mensagens a enviar: o fim de uma troca
+        # make-before-break (RoutingService.send_pending_actions)
+        self.on_actions = on_actions
         self.logger = logger
         self.bind_ip = bind_ip
         self.port = port
@@ -59,6 +68,7 @@ class DataPlane:
         self._stats_lock = threading.Lock()
         self._stats = {}                # fluxo -> {contador: valor}
         self._last_local_seq = {}       # fluxo -> último seq entregue ao cliente local
+        self._last_seq = {}             # fluxo -> maior seq aceite (para os repetidos numa troca)
 
     # --- Arranque e paragem ---
 
@@ -131,23 +141,30 @@ class DataPlane:
         self._count(p.flow, "received")
 
         with self.state.lock:
-            route = self.state.routing.routes.get(p.flow)
+            table = self.state.routing
+            route = table.routes.get(p.flow)
             if route is None:
-                reason = "no_route"
-            elif p.src != route["upstream"]:
-                reason = "rpf"
+                reason, switching, actions = "no_route", False, False
             else:
-                reason = None
+                accepted, switching = table.data_from(p.flow, p.src)
+                actions = bool(table.outbox)
+                reason = None if accepted else "rpf"
+            if reason is None:
                 targets, local = self._targets(route)
                 metrics = self.state.link_metrics.get(p.src)
                 if metrics is not None:
                     # Medição passiva do débito recebido (usada no custo só na Fase 6)
                     metrics.record_data_bytes(len(data), time.monotonic())
+        if actions and self.on_actions is not None:
+            self.on_actions()
         if reason is not None:
             self._count(p.flow, reason)
             upstream = None if route is None else route["upstream"]
             self.logger.debug(f"pacote {p.flow} #{p.seq} de {p.src} descartado "
                               f"({'sem rota' if route is None else f'RPF: a Origem é {upstream}'})")
+            return
+        if self._is_duplicate(p.flow, p.seq, switching):
+            self._count(p.flow, "duplicate")
             return
 
         if local:
@@ -160,6 +177,17 @@ class DataPlane:
             return
         packet = pack_data(self.state.node_id, p.flow, p.seq, p.timestamp_ms, p.ttl - 1, p.payload)
         self._count(p.flow, "forwarded", self._send_copies(p.flow, packet, targets))
+
+    def _is_duplicate(self, flow, seq, switching):
+        """Guarda o maior seq aceite do fluxo e diz se o pacote é repetido. Só se descarta durante uma
+        troca make-before-break (o mesmo pacote pode chegar pelos dois caminhos); fora dela, um pacote
+        fora de ordem segue como antes (o cliente é que decide se ainda serve)."""
+        with self._stats_lock:
+            last = self._last_seq.get(flow)
+            if last is None or seq > last or seq_restarted(last, seq):
+                self._last_seq[flow] = seq
+                return False
+            return switching
 
     def _targets(self, route):
         """Chamar com o lock. Devolve ([(vizinho, ip)] dos Destinos que estão "up", True se "local" é Destino)."""

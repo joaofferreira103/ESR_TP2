@@ -264,3 +264,16 @@ No `unfreeze`, a contagem de vizinhos do O6 chegou a 0 a meio da tempestade. O O
 - **Causa:** `release_dynamic_edges()` fecha a aresta dinâmica assim que há **qualquer** vizinho estático `up`, mesmo que esse vizinho ainda não esteja ligado ao resto. E quem perde a aresta dinâmica (O4, O5) só volta a tentar os estáticos em falta no ciclo seguinte de 5 s.
 - **Correção proposta:** quando um vizinho sai (LEAVE ou queda) e há vizinhos estáticos sem ligação, tentar ligar-lhes **de imediato**, sem esperar pelo `RECONNECT_INTERVAL`. Aqui, o O4 recebe `O7 saiu` e liga-se logo ao O6 (a vaga acabou de ficar livre): a ilha passa de 3,3 s para alguns ms. Na Fase 3, a deteção de partições pela ausência de `ANNOUNCE` serve de segunda proteção.
 
+## Erro 9: um link congestionado é dado como morto
+
+**Gravidade:** alta. A rota cai e volta em ciclo, e o vizinho sai do overlay, o que afeta tudo o que usa essa ligação (outros fluxos, anúncios, reparação).
+
+**Corrigido (2026-12-10), por confirmar no CORE.**
+
+- **Condição (teste do buffer na `topologia_ott_bw.xml`, `logs_buffer/`):** o O9 vê o `O1/filmeA` pelo O4; `freeze O4`. Sem o O4, o único caminho do O1 até ao O5 é o link O3–O5, limitado a 1 Mbps, e o vídeo tem cerca de 1,46 Mbit/s.
+- **Observado:** a fila do link enche e o SRTT do O3 visto pelo O5 sobe de 3 ms para 2118 ms. Às 15:40:39, as respostas aos probes atrasam-se mais de `DEAD_TIMEOUT` e o O5 declara o O3 morto ("sem resposta aos probes"), com o O3 vivo. O O3 faz o mesmo ao O5, porque os probes dele vão no sentido congestionado. A rota é removida, a fila esvazia, o O3 volta a "up" e a rota é reativada: o ciclo repetiu-se 3 vezes em 40 s. No O9: 34 interrupções (29,6 s sem vídeo) e 17 % de perda.
+- **Causa:** a deteção de falhas só contava as respostas aos probes, que partilham a fila com o vídeo. Um link congestionado parecia um link cortado.
+- **Correção:** qualquer coisa recebida do vizinho conta como sinal de vida: os pacotes de dados aceites (`LinkMetrics.record_data_bytes`) e as mensagens de controlo (`NeighborManager._on_channel_message`). `silent_for` usa o mais recente entre a última resposta a um probe e o último sinal de vida. Os probes continuam a ser a única fonte do RTT e da perda. Um nó parado (`kill -STOP`) ou um link cortado não manda nada, por isso continuam a ser detetados em `DEAD_TIMEOUT`; um crash continua a ser detetado de imediato pelo ICMP. Testes: `test_data_and_messages_are_signs_of_life` e `HeardTest`.
+- **O que fica:** sem o O4, a rede não tem nenhum caminho com capacidade para o vídeo, por isso o vídeo continua degradado. A diferença é que a rota fica estável no único caminho que existe, em vez de cair e voltar.
+- **Reteste:** repetir o teste (`topologia_ott_bw.xml`, `freeze` à Origem do O5 quando é o O4). Esperado: nenhum "O3 down" no log do O5 nem "O5 down" no do O3; a rota fica no O3; no O9, perda alta mas contínua, sem o ciclo de interrupções.
+

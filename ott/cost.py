@@ -6,7 +6,7 @@ MS_PER_SECOND = 1000
 BITS_PER_MBIT = 1_000_000
 
 
-def link_cost(metrics, mode=config.COST_MODE, now=None):
+def link_cost(metrics, mode=None, now=None):
     """Custo do link descrito por metrics (LinkMetrics), em ms. Chamar com o lock global adquirido.
 
     Modo "full":
@@ -38,7 +38,9 @@ def link_cost(metrics, mode=config.COST_MODE, now=None):
 
     Unidades: custo em ms, capacidade e BW_REQUIRED em bits/s.
     """
-    if mode not in ("full", "latency", "hops"):
+    if mode is None:
+        mode = config.COST_MODE     # lido a cada chamada: a opção --cost-mode do nó muda-o no arranque
+    if mode not in config.COST_MODES:
         raise ValueError(f"modo de custo desconhecido: {mode}")
     if not metrics.is_ready():
         return config.DEFAULT_LINK_COST

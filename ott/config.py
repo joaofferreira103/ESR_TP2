@@ -57,7 +57,8 @@ K_LOSS_MS = 100                  # ms: penalização por perda total no custo do
 HOP_COST = 1.0                   # ms: custo fixo somado por salto (desempate por nº de saltos)
 MIN_SAMPLES = 5                  # amostras de RTT necessárias antes de usar o custo medido
 DEFAULT_LINK_COST = 50.0         # ms: custo conservador de um link ainda sem amostras suficientes
-COST_MODE = "full"               # função de custo: "full" (completo), só latência ou só saltos
+COST_MODE = "full"               # função de custo: "full" (completo), só latência ou só saltos (--cost-mode no nó)
+COST_MODES = ("full", "latency", "hops")
 
 # --- Largura de banda ---
 BW_THRESHOLD = 0.8               # fração do débito esperado abaixo da qual o link é penalizado
@@ -83,6 +84,7 @@ EXPIRY_CHECK_INTERVAL = 1.0      # s: período da verificação dos candidatos e
 STABILIZATION_WINDOW = 0.2       # s: espera após um (epoch, seq) novo antes de mudar uma rota ativa
 HYSTERESIS = 0.2                 # melhoria relativa mínima para mudar uma rota ativa (20%)
 HYSTERESIS_ABS = 2.0             # ms: melhoria absoluta mínima para mudar uma rota ativa
+MBB_TIMEOUT = 2.0                # s: make-before-break: prazo para chegarem dados pela Origem nova antes de largar a antiga
 TREE_MARGIN = 0.3                # Extra adiado: custo extra relativo aceite para juntar a um ramo já ativo (30%)
 
 # --- Ativação (soft state) ---
@@ -97,6 +99,7 @@ LOCAL_QUEUE_MAX = 100            # pacotes: fila de entrega ao cliente local (ch
 
 # --- Cliente ---
 CLIENT_BUFFER_FRAMES = 5         # quadros: tamanho do buffer de reprodução (~250 ms a 20 fps)
+CLIENT_BUFFER_MAX = 10           # quadros: acima disto (rajada) larga os mais antigos até CLIENT_BUFFER_FRAMES (~500 ms)
 SEQ_RESTART_GAP = 100            # quadros: um seq mais de 100 abaixo do último (5 s de vídeo) = servidor reiniciado
 CLIENT_REFRESH_INTERVAL = 1.0    # s: atualização da lista de streams e das métricas na janela do cliente
 QOE_JITTER_GAIN = 1 / 16         # peso de cada medição na média do jitter do cliente (o do RFC 3550, RTP)
@@ -105,5 +108,6 @@ QOE_JITTER_GAIN = 1 / 16         # peso de cada medição na média do jitter do
 STATE_DUMP_INTERVAL = 10.0       # s: período de escrita do estado completo do nó no log
 SNAPSHOT_DIR = "logs/estado"     # pasta dos ficheiros <ID>.json lidos pelo visualizador (ott.viewer)
 SNAPSHOT_INTERVAL = 1.0          # s: período de escrita do estado do nó em JSON (só disco, nada na rede)
+VIEWER_HISTORY = 60.0            # s: histórico do buffer dos clientes guardado pelo visualizador (gráfico)
 SNAPSHOT_STALE = 3.0             # s: o visualizador mostra como "em baixo" um nó sem escrever há mais do que isto
 VIEWER_PORT = 8080               # porta HTTP do visualizador (só localhost)

@@ -17,6 +17,8 @@
 #   CONFIG=configs/core_ott.json   topologia; cada nó tem "core_node" (nome do nó no CORE) e,
 #                                  opcionalmente, "args" (ex.: ["--server"]); "bootstrapper" diz onde corre o bootstrapper
 #   SESSION=/tmp/pycore.N          sessão do CORE (por omissão, a mais recente)
+#   COST_MODE=full|latency|hops    função de custo de todos os nós (por omissão full), para comparar nos testes.
+#                                  Ex.: sudo COST_MODE=latency scripts/core.sh start
 #   TRANSPORT=udp|tcp              transporte de controlo entre vizinhos (por omissão udp), passado ao
 #                                  bootstrapper, que o comunica aos nós. Ex.: sudo TRANSPORT=tcp scripts/core.sh start
 #
@@ -146,7 +148,7 @@ case "$CMD" in
             launch bootstrapper "$BOOT_NODE" -m ott.bootstrapper "$CONFIG" --transport "${TRANSPORT:-udp}"
         fi
         for id in $IDS; do
-            launch "$id" "$(core_node_of "$id")" -m ott.node "$id" "$BOOT_IP" $(args_of "$id")
+            launch "$id" "$(core_node_of "$id")" -m ott.node "$id" "$BOOT_IP" $(args_of "$id") --cost-mode "${COST_MODE:-full}"
         done
         echo "estado: sudo scripts/core.sh cmd <ID> vizinhos   |   logs: tail -f logs/<ID>.log"
         ;;
