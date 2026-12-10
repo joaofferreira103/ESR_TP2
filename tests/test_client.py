@@ -85,6 +85,34 @@ class PlayerTest(unittest.TestCase):
         self.assertEqual(self.player.tick(5.0), frame(40))
         self.assertEqual(self.player.lost, 34)
 
+    def test_burst_above_max_skips_to_the_newest_frames(self):
+        """Rajada (quadros presos numa fila chegam todos de uma vez): o buffer volta a 5 e o vídeo salta para a frente."""
+        self.player = Player(buffer_frames=5, buffer_max=10)
+        self.player.start(FLOW, now=0.0)
+        self.feed(range(1, 6))
+        self.assertEqual(self.ticks(2), [frame(1), frame(2)])
+        self.feed(range(6, 30))                             # 3..29 no buffer: passa de 10
+        self.assertEqual(self.ticks(3, start=2.0), [frame(25), frame(26), frame(27)])
+        q = self.player.qoe(3.0)
+        self.assertEqual((q["skipped"], q["lost"], q["frozen"], q["interruptions"]), (22, 0, 0, 0))
+
+    def test_buffer_up_to_max_is_kept(self):
+        self.player = Player(buffer_frames=5, buffer_max=10)
+        self.player.start(FLOW, now=0.0)
+        self.feed(range(1, 11))
+        self.assertEqual((len(self.player._buffer), self.player.skipped), (10, 0))
+
+    def test_buffer_window_sees_burst_and_empty_buffer_between_readings(self):
+        """O visualizador lê de segundo a segundo: o pico antes do corte e o buffer vazio não se podem perder."""
+        self.player = Player(buffer_frames=5, buffer_max=10)
+        self.player.start(FLOW, now=0.0)
+        self.feed(range(1, 6))
+        self.ticks(6)                                       # mostra 1..5 e esvazia: interrupção
+        self.feed(range(6, 30))                             # rajada de 24
+        self.ticks(1, start=3.0)                            # cortada para 5 e mostra o 1.º
+        self.assertEqual(self.player.buffer_window(), (0, 24))
+        self.assertEqual(self.player.buffer_window(), (4, 4))   # nova janela começa no valor atual
+
     def test_late_and_duplicate_packets_are_dropped(self):
         self.feed([1, 2, 4])
         self.player.receive(pkt(3))                         # fora de ordem: chegou depois do 4
@@ -211,6 +239,16 @@ class ClientServiceTest(unittest.TestCase):
         self.client.stop_watching()
         self.assertEqual(self.routing.calls[-1], ("desativar", FLOW))
         self.assertEqual(self.client.player.state, IDLE)
+
+    def test_snapshot_for_the_viewer(self):
+        self.assertIsNone(self.client.snapshot(now=0.0)["flow"])
+        self.client.watch(FLOW)
+        for seq in range(1, 6):
+            self.data.local_queue.put(pkt(seq))
+        self.client.poll()
+        snap = self.client.snapshot()
+        self.assertEqual((snap["flow"], snap["state"], snap["buffer"], snap["buffer_max"]), (FLOW, PLAYING, 4, 5))
+        self.assertEqual((snap["target"], snap["limit"]), (config.CLIENT_BUFFER_FRAMES, config.CLIENT_BUFFER_MAX))
 
     def test_poll_feeds_the_player_from_the_data_plane_queue(self):
         self.client.watch(FLOW)

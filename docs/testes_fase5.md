@@ -130,9 +130,7 @@ Na rota `O1/filmeA` do O5, ver qual é a Origem: O3, O4 ou O6. Fazer crash a ess
     c cmd O5 rotas
     c start O3
 
-**Esperado:** o vídeo para e volta por outro caminho, e a Origem do O5 muda. No `qoe` do O9 aparece **1 interrupção**.
-
-**Apontar:** a duração da interrupção. Ainda não há failover rápido (é da Fase 6), por isso espera-se vários segundos: a deteção da queda, mais o ANNOUNCE seguinte (até 2 s), mais o novo ACTIVATE. Este número é a referência para comparar depois com a Fase 6.
+**Esperado:** a Origem do O5 muda logo. Medido no CORE (2026-12-10): o O5 detetou o crash pelo ICMP e trocou para o O4 em 1 ms; a cadeia de ACTIVATE (O5 → O4 → O2 → O1) demorou 4 ms; o O9 perdeu 1 quadro, com **0 interrupções**. O failover já é imediato (a troca usa a tabela de candidatos, sem esperar pelo ANNOUNCE seguinte), e o buffer de 250 ms absorve o buraco. Para ver uma interrupção, usar uma falha silenciosa (`c freeze O3`, teste F1 em `docs/testes_fase6.md`).
 
 ### S8. Servidor reiniciado
 

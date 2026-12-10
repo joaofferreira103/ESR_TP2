@@ -1,4 +1,5 @@
-"""Visualizador do overlay (python3 -m ott.viewer): grafo dos nós, custo de cada aresta e árvore de cada fluxo.
+"""Visualizador do overlay (python3 -m ott.viewer): grafo dos nós, custo de cada aresta e árvore de cada fluxo,
+e o buffer de reprodução dos clientes em tempo real (barra no nó e gráfico dos últimos VIEWER_HISTORY s).
 
 Não fala com os nós pela rede: lê os ficheiros logs/estado/<ID>.json que cada nó escreve (ott.snapshot)
 e serve, só em localhost, uma página que os desenha e se atualiza sozinha de segundo a segundo.
@@ -10,6 +11,7 @@ e abrir http://localhost:8080 no browser da VM.
 """
 
 import argparse
+import collections
 import glob
 import json
 import os
@@ -56,10 +58,31 @@ class Viewer:
     def __init__(self, config_path, topology_path, directory):
         self.positions, self.static_edges, self.ids = load_layout(config_path, topology_path)
         self.directory = directory
+        # Histórico do buffer de cada cliente, guardado aqui (e não nos nós nem na página): os nós só
+        # escrevem o estado atual, e um reload da página não perde o gráfico
+        self.history = {}
 
-    def state(self):
+    def state(self, now=None):
+        now = time.time() if now is None else now
+        nodes = collect(self.directory, now)
+        self._record(nodes, now)
         return {"positions": self.positions, "static_edges": self.static_edges, "ids": self.ids,
-                "stale": config.SNAPSHOT_STALE, "nodes": collect(self.directory)}
+                "stale": config.SNAPSHOT_STALE, "history_s": config.VIEWER_HISTORY, "nodes": nodes,
+                "history": {nid: list(h) for nid, h in self.history.items()}}
+
+    def _record(self, nodes, now):
+        """Junta ao histórico cada estado novo de um cliente: [instante, buffer, mín., máx., estado, fluxo]."""
+        for nid, s in nodes.items():
+            c = s.get("client")
+            if not c or not c.get("flow"):
+                continue
+            h = self.history.setdefault(nid, collections.deque())
+            if h and h[-1][0] >= s["time"]:
+                continue        # o nó ainda não escreveu um estado novo
+            h.append([s["time"], c["buffer"], c["buffer_min"], c["buffer_max"], c["state"], c["flow"]])
+        for h in self.history.values():
+            while h and now - h[0][0] > config.VIEWER_HISTORY:
+                h.popleft()
 
 
 def make_handler(viewer):
@@ -116,6 +139,7 @@ PAGE = r"""<!doctype html>
     --edge: #b8bec7; --edge-missing: #dde1e6; --dynamic: #d97706;
     --tree: #2563eb; --origin: #93b4f5; --node: #ffffff; --node-stroke: #475569;
     --down: #eef0f3; --down-stroke: #dc2626; --server: #059669; --client: #7c3aed;
+    --buf-ok: #16a34a; --buf-low: #d97706; --buf-bad: #dc2626; --buf-track: #e5e7eb;
   }
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--bg); color: var(--text);
@@ -143,6 +167,9 @@ PAGE = r"""<!doctype html>
   .node-sub { font-size: 11px; fill: var(--muted); text-anchor: middle; paint-order: stroke; stroke: var(--bg);
               stroke-width: 4px; pointer-events: none; }
   .node { cursor: pointer; }
+  .buf-label { font-size: 10px; fill: var(--muted); font-variant-numeric: tabular-nums; pointer-events: none; }
+  .chart text { font-size: 10px; fill: var(--muted); font-variant-numeric: tabular-nums; }
+  .qoe td:first-child { color: var(--muted); }
   @media (max-width: 800px) { main { grid-template-columns: 1fr; height: auto; } svg { height: 70vh; } }
 </style>
 </head>
@@ -175,6 +202,7 @@ PAGE = r"""<!doctype html>
       <div><span style="border-top:2px dashed var(--origin)"></span>Origem de uma rota inativa</div>
       <div>número junto a um nó = custo (ms) do link medido por esse nó, no sentido vizinho → nó</div>
       <div>verde = servidor do fluxo, roxo = cliente local, cinzento com contorno vermelho = em baixo</div>
+      <div>barra por baixo de um cliente = buffer de reprodução (quadros): verde a reproduzir, laranja abaixo de metade do alvo, vermelho vazio ou a encher; o traço marca o alvo</div>
     </div>
   </aside>
 </main>
@@ -304,7 +332,56 @@ function render() {
     let sub = !s ? "sem estado" : s.stopped ? "parado" : !up ? `sem notícias há ${s.age.toFixed(0)} s`
             : isServer ? "servidor" : r ? `${r.cost_ms} ms · ${r.hops} saltos` : "sem rota";
     el("text", { x, y: y + R + 16, class: "node-sub" }, g, sub);
+    if (up && s.client && s.client.flow) bufferBar(g, x, y + R + 26, s.client);
   }
+}
+
+// Cor do buffer: vermelho sem reproduzir (vazio ou a encher), laranja abaixo de metade do alvo, verde
+function bufferColor(c) {
+  if (c.state !== "a reproduzir") return "var(--buf-bad)";
+  return c.buffer < c.target / 2 ? "var(--buf-low)" : "var(--buf-ok)";
+}
+
+function bufferBar(g, x, y, c) {
+  const W = 50, H = 7, x0 = x - W / 2, frac = v => Math.min(v / c.limit, 1);
+  el("rect", { x: x0, y, width: W, height: H, rx: 2, fill: "var(--buf-track)" }, g);
+  el("rect", { x: x0, y, width: W * frac(c.buffer), height: H, rx: 2, fill: bufferColor(c) }, g);
+  const tx = x0 + W * frac(c.target);
+  el("line", { x1: tx, y1: y - 2, x2: tx, y2: y + H + 2, stroke: "var(--text)", "stroke-width": 1 }, g);
+  el("text", { x: x0 + W + 4, y: y + H - 0.5, class: "buf-label" }, g, `${c.buffer}`);
+  el("title", {}, g, `${c.flow}: ${c.state}, buffer ${c.buffer} quadros (mín. ${c.buffer_min}, máx. ${c.buffer_max} ` +
+     `no último segundo), interrupções ${c.interruptions}, perda ${c.loss_pct}%`);
+}
+
+// Gráfico do buffer nos últimos history_s segundos: faixa = mín./máx. em cada segundo, linha = valor
+// lido, fundo vermelho = sem reproduzir, traço = alvo, pontilhado = limite (acima dele corta-se)
+function bufferChart(id, c) {
+  const h = (data.history[id] || []).filter(p => p[5] === c.flow);
+  const W = 310, H = 120, L = 24, B = 16, T = 6, now = Date.now() / 1000, span = data.history_s;
+  const ymax = Math.max(c.limit + 1, ...h.map(p => p[3]));
+  const X = t => L + (W - L - 4) * (1 - (now - t) / span), Y = v => T + (H - T - B) * (1 - v / ymax);
+  const svg = document.createElementNS(NS, "svg");
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`); svg.setAttribute("class", "chart"); svg.style.width = "100%";
+  el("rect", { x: L, y: T, width: W - L - 4, height: H - T - B, fill: "#fafafa", stroke: "var(--line)" }, svg);
+  h.forEach((p, i) => {
+    if (p[4] === "a reproduzir") return;
+    const x1 = Math.max(X(i ? h[i - 1][0] : p[0] - 1), L);
+    el("rect", { x: x1, y: T, width: Math.max(X(p[0]) - x1, 2), height: H - T - B, fill: "#fee2e2" }, svg);
+  });
+  if (h.length > 1) {
+    const band = h.map(p => `${X(p[0])},${Y(p[3])}`).concat(h.slice().reverse().map(p => `${X(p[0])},${Y(p[2])}`));
+    el("polygon", { points: band.join(" "), fill: "#bbf7d0", opacity: 0.8 }, svg);
+    el("polyline", { points: h.map(p => `${X(p[0])},${Y(p[1])}`).join(" "), fill: "none",
+                     stroke: "var(--buf-ok)", "stroke-width": 2 }, svg);
+  }
+  for (const [v, dash, label] of [[c.target, "4 3", "alvo"], [c.limit, "1 3", "limite"]]) {
+    el("line", { x1: L, x2: W - 4, y1: Y(v), y2: Y(v), stroke: "var(--muted)", "stroke-dasharray": dash }, svg);
+    el("text", { x: W - 6, y: Y(v) - 3, "text-anchor": "end" }, svg, label);
+  }
+  for (const v of [0, c.target, ymax]) el("text", { x: L - 4, y: Y(v) + 3, "text-anchor": "end" }, svg, v);
+  el("text", { x: L, y: H - 3 }, svg, `-${span} s`);
+  el("text", { x: W - 4, y: H - 3, "text-anchor": "end" }, svg, "agora");
+  return svg;
 }
 
 function details() {
@@ -325,7 +402,20 @@ function details() {
   for (const [f, r] of Object.entries(s.routes))
     h += `<tr><td>${esc(f)}</td><td>${esc(r.upstream || "(local)")}</td><td>${fmt(r.cost_ms)}</td>` +
          `<td>${esc(r.destinations.join(", ") || "-")}</td><td>${r.state === "active" ? "ativa" : "inativa"}</td></tr>`;
-  box.innerHTML = h + "</table>";
+  h += "</table>";
+  const c = s.client;
+  if (c && c.flow) {
+    h += `<h3>Cliente: ${esc(c.flow)} (${esc(c.state)})</h3><div id="chart"></div>` +
+         `<table class="qoe"><tr><td>buffer</td><td>${c.buffer} quadros (alvo ${c.target}, limite ${c.limit}; ` +
+         `último segundo ${c.buffer_min} a ${c.buffer_max})</td></tr>` +
+         `<tr><td>perda</td><td>${c.loss_pct}% (${c.lost} quadros)</td></tr>` +
+         `<tr><td>jitter</td><td>${c.jitter_ms} ms</td></tr>` +
+         `<tr><td>1.º quadro</td><td>${fmt(c.first_frame_ms, " ms")}</td></tr>` +
+         `<tr><td>interrupções</td><td>${c.interruptions} (total ${c.interrupted_ms} ms, máx. ${c.longest_interruption_ms} ms)</td></tr>` +
+         `<tr><td>quadros</td><td>mostrados ${c.shown}, congelados ${c.frozen}, atrasados ${c.late}, saltados ${c.skipped}</td></tr></table>`;
+  }
+  box.innerHTML = h;
+  if (c && c.flow) $("chart").appendChild(bufferChart(s.id, c));
 }
 
 async function refresh() {

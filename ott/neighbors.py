@@ -383,6 +383,12 @@ class NeighborManager:
         self.on_neighbor_up(neighbor.id)
 
     def _on_channel_message(self, neighbor_id, msg):
+        # Qualquer mensagem é sinal de vida para a deteção de falhas (erro 9: com o link congestionado,
+        # as respostas aos probes atrasam-se mais de DEAD_TIMEOUT, mas as mensagens continuam a chegar)
+        with self.state.lock:
+            metrics = self.state.link_metrics.get(neighbor_id)
+            if metrics is not None:
+                metrics.heard(time.monotonic())
         if msg["type"] == control.LEAVE:
             neighbor = self.state.get_neighbor(neighbor_id)
             if neighbor is not None:

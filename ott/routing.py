@@ -31,6 +31,10 @@ Regras (ver decisoesTP.txt e as decisões D2, D3 e D6 da Fase 3):
 - Rota ativa: só troca de Origem fora da janela de estabilização e se a melhoria passar a histerese
   relativa E a absoluta; se a Origem atual deixar de ser válida (caiu, deixou de anunciar, passou a ter
   via == este nó), troca de imediato (failover). Ao trocar: ACTIVATE à nova, DEACTIVATE à antiga.
+- Make-before-break (Fase 6): numa troca em que a Origem antiga continua válida (melhoria pela
+  histerese), o DEACTIVATE à antiga só sai quando chega o 1.º pacote de dados pela nova (data_from),
+  ou ao fim de MBB_TIMEOUT. Entretanto o plano de dados aceita pacotes das duas e descarta os repetidos.
+  No failover (Origem antiga morta ou inválida) não há nada a manter: o DEACTIVATE sai logo.
 - O "local" nos Destinos é o cliente deste nó (comando "ativar" agora, papel cliente na Fase 5).
 - PING: segue os Destinos a partir do servidor, só é aceite se vier da Origem do fluxo (RPF).
 
@@ -151,6 +155,9 @@ class RoutingTable:
         self.wanted = set()
         # Servidores com uma troca de Origem adiada pela janela de estabilização
         self.deferred = set()
+        # Trocas make-before-break por terminar: {fluxo: (Origem antiga, prazo)}. A antiga continua a
+        # mandar dados até chegar o 1.º pacote pela nova (data_from) ou até ao prazo (expire_switches)
+        self.switching = {}
         # Caixa de saída: Action a enviar (take_actions)
         self.outbox = []
 
@@ -224,17 +231,21 @@ class RoutingTable:
 
     # --- Vizinhos e expiração ---
 
-    def on_neighbor_down(self, neighbor_id):
+    def on_neighbor_down(self, neighbor_id, now=None):
         """Retira o vizinho que caiu dos Destinos de todos os fluxos, apaga os seus candidatos e
         recalcula as Origens (failover imediato, sem esperar pela ronda seguinte). Não gera anúncios
-        (D8/D10): a ronda seguinte corrige os custos em toda a rede. Devolve a lista de RouteChange."""
+        (D8/D10): a ronda seguinte corrige os custos em toda a rede. Devolve a lista de RouteChange.
+        now só serve para o prazo de uma troca make-before-break (sem janela de estabilização)."""
+        for flow, (old, _) in list(self.switching.items()):
+            if old == neighbor_id:
+                del self.switching[flow]        # a Origem antiga morreu: a troca acabou sozinha
         for flow, route in list(self.routes.items()):
             if route["destinations"].pop(neighbor_id, "ausente") != "ausente":
                 self._deactivate_if_empty(flow, route)
         changes = []
         for server in list(self.candidates):
             if self.candidates[server].pop(neighbor_id, None) is not None:
-                changes += self._recompute_or_forget(server)
+                changes += self._recompute_or_forget(server, now, window=False)
         return changes
 
     def expire(self, now):
@@ -278,6 +289,9 @@ class RoutingTable:
             # A Origem a pedir-nos o fluxo: os dois apontam um para o outro (rotas em transição).
             # Aceitar fechava um ciclo; a ronda seguinte desfaz a situação
             return False, "o pedinte é a Origem deste fluxo (ciclo)"
+        if self.switching.get(flow, (None,))[0] == neighbor_id:
+            # A Origem antiga passou a receber o fluxo por nós: já não manda dados, a troca acabou
+            del self.switching[flow]
         detail = RENEWAL if neighbor_id in route["destinations"] else "novo"
         route["destinations"][neighbor_id] = now + config.DEST_EXPIRY
         self._activate(flow, route, "fluxo ativado")
@@ -333,6 +347,41 @@ class RoutingTable:
             if route["state"] == "active" and route["upstream"] is not None:
                 self.outbox.append(Action(control.ACTIVATE, route["upstream"], flow, RENEWAL))
 
+    # --- Make-before-break (Fase 6) ---
+
+    def data_from(self, flow, src):
+        """Plano de dados: chegou um pacote do fluxo vindo do vizinho src. Devolve (aceite, em_troca).
+
+        aceite: src é a Origem do fluxo, ou a Origem antiga de uma troca por terminar (RPF alargado).
+        em_troca: o fluxo estava numa troca make-before-break; os pacotes podem vir repetidos pelos dois
+        caminhos, e quem chama descarta os repetidos.
+        O 1.º pacote vindo da Origem nova termina a troca: DEACTIVATE à antiga (caixa de saída).
+        """
+        route = self.routes.get(flow)
+        if route is None:
+            return False, False
+        pending = self.switching.get(flow)
+        if src == route["upstream"]:
+            if pending is not None:
+                del self.switching[flow]
+                self.outbox.append(Action(control.DEACTIVATE, pending[0], flow,
+                                          "make-before-break: chegaram dados pela Origem nova"))
+            return True, pending is not None
+        return pending is not None and src == pending[0], pending is not None
+
+    def expire_switches(self, now):
+        """Trocas sem dados pela Origem nova ao fim de MBB_TIMEOUT: larga a antiga na mesma (a nova
+        pode ainda não ter o fluxo, mas manter as duas para sempre gastava largura de banda).
+        Devolve [(fluxo, Origem antiga)]."""
+        expired = []
+        for flow, (old, deadline) in list(self.switching.items()):
+            if deadline <= now:
+                del self.switching[flow]
+                self.outbox.append(Action(control.DEACTIVATE, old, flow,
+                                          f"make-before-break: sem dados pela Origem nova em {config.MBB_TIMEOUT:.0f} s"))
+                expired.append((flow, old))
+        return expired
+
     def ping_targets(self, flow, from_neighbor):
         """Para onde reenviar um PING do fluxo que chegou de from_neighbor (None = gerado aqui pelo
         servidor). Devolve (Destinos, None) ou (None, motivo) se for descartado.
@@ -357,21 +406,40 @@ class RoutingTable:
     def _deactivate_if_empty(self, flow, route):
         if not route["destinations"] and route["state"] == "active":
             route["state"] = "inactive"
+            self._drop_switch(flow, "sem Destinos")
             if route["upstream"] is not None:
                 self.outbox.append(Action(control.DEACTIVATE, route["upstream"], flow, "sem Destinos"))
 
-    def _recompute_or_forget(self, server, now=None):
+    def _drop_switch(self, flow, reason, keep=None):
+        """Cancela a troca por terminar do fluxo: DEACTIVATE à Origem antiga (exceto se for keep)."""
+        pending = self.switching.pop(flow, None)
+        if pending is not None and pending[0] != keep:
+            self.outbox.append(Action(control.DEACTIVATE, pending[0], flow, reason))
+
+    def _switch(self, flow, old, new, keep_old, now):
+        """Rota ativa troca de Origem: ACTIVATE à nova e, se keep_old, make-before-break (a antiga só é
+        largada quando chegarem dados pela nova); senão, DEACTIVATE já à antiga."""
+        self.outbox.append(Action(control.ACTIVATE, new, flow, "mudança de Origem"))
+        # Uma troca anterior ainda por terminar: essa Origem já não é a atual nem a nova, larga-se já
+        self._drop_switch(flow, "mudança de Origem (troca anterior por terminar)", keep=new)
+        if keep_old:
+            self.switching[flow] = (old, now + config.MBB_TIMEOUT)
+        else:
+            self.outbox.append(Action(control.DEACTIVATE, old, flow, "mudança de Origem"))
+
+    def _recompute_or_forget(self, server, now=None, window=True):
         if not self.candidates[server]:
             return self._forget_server(server)
-        return self._recompute(server, now)
+        return self._recompute(server, now, window)
 
-    def _recompute(self, server, now=None):
+    def _recompute(self, server, now=None, window=True):
         """Escolhe a Origem de cada fluxo do servidor entre os candidatos válidos: os que não têm
         via == este nó e não estão nos Destinos do fluxo. Em caso de empate, o vizinho com o menor ID.
 
         Rota inativa: segue sempre o melhor candidato. Rota ativa cuja Origem continua válida: só
         troca fora da janela de estabilização e se a melhoria passar a histerese (improves_enough).
-        now=None (vizinho que caiu): sem janela, só histerese.
+        window=False (vizinho que caiu): sem janela, só histerese.
+        Troca com a Origem antiga ainda válida: make-before-break (precisa de now para o prazo).
         """
         self.deferred.discard(server)
         by_neighbor = self.candidates.get(server, {})
@@ -396,14 +464,15 @@ class RoutingTable:
                 continue
             upstream = route["upstream"]
             if (best != upstream and route["state"] == "active" and upstream in options
-                    and self._keep_upstream(server, options[upstream]["cost"], options[best]["cost"], now)):
+                    and self._keep_upstream(server, options[upstream]["cost"], options[best]["cost"],
+                                            now if window else None)):
                 best = upstream
             if best != upstream:
                 changes.append(RouteChange(flow, upstream, best, options[best]["cost"]))
                 if route["state"] == "active":
-                    # Primeiro pede o fluxo à nova Origem, depois larga a antiga
-                    self.outbox.append(Action(control.ACTIVATE, best, flow, "mudança de Origem"))
-                    self.outbox.append(Action(control.DEACTIVATE, upstream, flow, "mudança de Origem"))
+                    # Primeiro pede o fluxo à nova Origem; a antiga é largada já (failover: morreu ou
+                    # deixou de ser válida) ou quando chegarem dados pela nova (make-before-break)
+                    self._switch(flow, upstream, best, upstream in options and now is not None, now)
             route.update(upstream=best, cost=options[best]["cost"], hops=options[best]["hops"])
 
         # Fluxos que nenhum vizinho anuncia já (ex.: o servidor deixou de ter essa stream)
@@ -434,6 +503,7 @@ class RoutingTable:
             return []
         if route["state"] == "active":
             # Os Destinos perdem-se; eles continuam a renovar e voltam a entrar quando a rota voltar
+            self._drop_switch(flow, "rota removida")
             self.outbox.append(Action(control.DEACTIVATE, route["upstream"], flow, "rota removida"))
         return [RouteChange(flow, route["upstream"], None, None)]
 
@@ -484,6 +554,8 @@ def routes_text(state):
                 d if deadline is None else f"{d} ({deadline - now:.0f}s)"
                 for d, deadline in sorted(r["destinations"].items())) or "-"
             state_text = "ativa" if r["state"] == "active" else "inativa"
+            if flow in table.switching:
+                state_text += f", a largar {table.switching[flow][0]} (make-before-break)"
             lines.append(f"  {flow} custo {r['cost']:.1f} ms {r['hops']} saltos {origin} "
                          f"Destinos [{destinations}] {state_text}")
         for server, by_neighbor in sorted(table.candidates.items()):
@@ -593,6 +665,7 @@ class RoutingService:
         with self.state.lock:
             changes = self.state.routing.expire(now)
             expired = self.state.routing.expire_destinations(now)
+            self.state.routing.expire_switches(now)
             actions = self.state.routing.take_actions()
         for flow, destination in expired:
             self.logger.info(f"{flow}: Destino {destination} expirou (sem renovação há {config.DEST_EXPIRY:.0f} s)")
@@ -618,9 +691,16 @@ class RoutingService:
 
     def _on_neighbor_down(self, neighbor_id, reason):
         with self.state.lock:
-            changes = self.state.routing.on_neighbor_down(neighbor_id)
+            changes = self.state.routing.on_neighbor_down(neighbor_id, time.monotonic())
             actions = self.state.routing.take_actions()
         self._log_changes(changes)
+        self._send_actions(actions)
+
+    def send_pending_actions(self):
+        """Envia o que estiver na caixa de saída (ex.: o DEACTIVATE do fim de uma troca make-before-break,
+        pedido pelo plano de dados)."""
+        with self.state.lock:
+            actions = self.state.routing.take_actions()
         self._send_actions(actions)
 
     # --- Receção e reenvio ---

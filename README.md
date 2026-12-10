@@ -73,7 +73,10 @@ sudo scripts/core.sh cmd O3 vizinhos    # também: metricas, candidatos, sair
 sudo scripts/core.sh freeze O6          # kill -STOP (falha silenciosa); unfreeze O6 para retomar
 sudo scripts/core.sh crash O6           # kill -9; sudo scripts/core.sh start O6 para voltar a arrancar
 sudo scripts/core.sh stop               # termina tudo (ou: stop O3 O4)
+sudo COST_MODE=latency scripts/core.sh start   # função de custo só de latência (full|latency|hops), para comparar
 ```
+
+Topologias: `topologias/topologia_ott.xml` (sem limites) e `topologias/topologia_ott_bw.xml` (igual, mas o link n5–n9, O3–O5, a 1 Mbps, para testar a largura de banda no custo). Testes da Fase 6: `docs/testes_fase6.md`.
 
 ## Testes à mão no CORE
 
@@ -129,14 +132,15 @@ Detalhes e decisões em `docs/arvores.md`. Em resumo:
 - PING pela árvore ativa, com RPF e TTL, com o caminho no log.
 - Comandos no nó: `rotas`, `ativar <fluxo>`, `desativar <fluxo>`, `ping <fluxo>`. No CORE: `CONFIG=configs/core_arvores.json` (O1 servidor).
 
-Falta: o plano de dados (UDP com RPF) e o make-before-break com dados.
+Make-before-break (Fase 6): numa troca de Origem pela histerese, a Origem antiga só é largada quando chegam dados pela nova (ou ao fim de 2 s); entretanto aceitam-se as duas e descartam-se os repetidos. O comando `rotas` mostra "a largar X (make-before-break)" durante a troca. Ver `docs/arvores.md`, secção 7.
 
 ## Visualizador
 
 Cada nó escreve o seu estado em `logs/estado/<ID>.json` de 1 em 1 s (vizinhos, métricas e custo de cada link, rotas e árvore). Só escreve em disco, por isso não acrescenta tráfego à rede. O visualizador lê esses ficheiros e desenha o grafo:
 - os nós nas posições da topologia do CORE;
 - o custo de cada aresta, junto ao nó que o mediu;
-- a árvore ativa do fluxo escolhido (setas azuis grossas) e as Origens das rotas inativas (tracejado).
+- a árvore ativa do fluxo escolhido (setas azuis grossas) e as Origens das rotas inativas (tracejado);
+- nos clientes, o buffer de reprodução em tempo real: uma barra por baixo do nó (verde a reproduzir, laranja baixo, vermelho vazio ou a encher) e, ao clicar no nó, um gráfico dos últimos 60 s (com o mínimo e o máximo de cada segundo, para não escaparem rajadas nem esvaziamentos curtos) e a QoE. O histórico é guardado pelo visualizador; os nós só escrevem o estado atual no mesmo ficheiro JSON, por isso continua a não haver tráfego extra.
 
 Na VM, a partir da raiz do projeto e fora dos nós do CORE:
 

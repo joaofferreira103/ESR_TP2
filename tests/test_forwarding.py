@@ -83,6 +83,29 @@ class ForwardingTest(unittest.TestCase):
         self.assertEqual((plane.sent, plane.stats()), ([], {}))
 
 
+class MakeBeforeBreakDataTest(unittest.TestCase):
+    """O3 a trocar de Origem do O1 para o O4: aceita as duas, sem repetir pacotes, até a nova mandar."""
+
+    def setUp(self):
+        self.plane = make_plane("O3", "O4", [LOCAL])
+        self.plane.state.routing.switching[FLOW] = ("O1", 100.0)
+        self.calls = []
+        self.plane.on_actions = lambda: self.calls.append(self.plane.state.routing.take_actions())
+
+    def test_both_paths_accepted_and_duplicates_dropped(self):
+        self.plane.handle_packet(packet(src="O1", seq=10))
+        self.plane.handle_packet(packet(src="O1", seq=11))
+        self.assertEqual(self.calls, [])
+        self.plane.handle_packet(packet(src="O4", seq=10))      # caminho novo mais lento: repetido
+        self.plane.handle_packet(packet(src="O4", seq=12))
+        stats = self.plane.stats()[FLOW]
+        self.assertEqual((stats["delivered"], stats["duplicate"], stats["lost"]), (3, 1, 0))
+        [[action]] = self.calls
+        self.assertEqual((action.kind, action.neighbor), ("DEACTIVATE", "O1"))
+        self.plane.handle_packet(packet(src="O1", seq=13))      # troca terminada: RPF normal
+        self.assertEqual(self.plane.stats()[FLOW]["rpf"], 1)
+
+
 class LocalDeliveryTest(unittest.TestCase):
     def test_gaps_count_as_lost_and_late_packets_are_dropped(self):
         plane = make_plane("O5", "O1", [LOCAL])

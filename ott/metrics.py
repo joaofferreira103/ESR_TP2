@@ -37,6 +37,10 @@ class LinkMetrics:
         self.rttvar = None
         self.samples = 0                # número de respostas aceites
         self.last_reply_time = None
+        # Último sinal de vida que não é uma resposta a um probe: um pacote de dados ou uma mensagem de
+        # controlo vinda deste vizinho (erro 9: num link congestionado, as respostas aos probes ficam
+        # presas na fila atrás do vídeo, mas o vizinho continua a mandar dados e mensagens)
+        self.last_heard_time = None
         # Últimos LOSS_WINDOW probes, do mais antigo para o mais recente: seq -> [instante de envio, respondido]
         self._probes = {}
         self._pair_start = None         # (pair_id, instante de chegada do idx 0)
@@ -94,9 +98,20 @@ class LinkMetrics:
     def is_ready(self):
         return self.samples >= config.MIN_SAMPLES
 
+    def heard(self, now):
+        """Chegou alguma coisa deste vizinho (dados ou controlo): está vivo, mesmo sem respostas aos probes."""
+        if self.last_heard_time is None or now > self.last_heard_time:
+            self.last_heard_time = now
+
     def silent_for(self, now):
-        """Tempo sem respostas. Um link novo conta desde a criação, para ter tempo de responder."""
-        return now - (self.created_at if self.last_reply_time is None else self.last_reply_time)
+        """Tempo sem sinal de vida: nem respostas aos probes, nem dados, nem mensagens de controlo.
+        Um link novo conta desde a criação, para ter tempo de responder.
+
+        Só as respostas aos probes medem o RTT e a perda; os outros sinais só servem para não dar como
+        morto um vizinho vivo atrás de uma fila cheia (erro 9). Um nó parado ou um link cortado não
+        manda nada, por isso continuam a ser detetados em DEAD_TIMEOUT."""
+        signs = [t for t in (self.last_reply_time, self.last_heard_time) if t is not None]
+        return now - (max(signs) if signs else self.created_at)
 
     def on_pair_packet(self, pair_id, idx, now):
         """Regista a chegada de um PROBE_PAIR enviado pelo vizinho deste link.
@@ -145,7 +160,8 @@ class LinkMetrics:
         return config.PAIR_SIZE * BITS_PER_BYTE / dispersion
 
     def record_data_bytes(self, n, now):
-        """Gancho para a Fase 4: regista n bytes de dados recebidos deste vizinho."""
+        """Regista n bytes de dados recebidos deste vizinho (débito passivo e sinal de vida)."""
+        self.heard(now)
         self._data.append((now, n))
         self._trim_data(now)
 

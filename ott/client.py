@@ -16,6 +16,12 @@ Buffer de reprodução (V7): o leitor só começa a mostrar quando tem CLIENT_BU
 Se o buffer esvaziar (deixam de chegar quadros), a imagem fica parada até voltar a ter CLIENT_BUFFER_FRAMES
 quadros: é uma interrupção, e a sua duração é medida.
 
+Limite do buffer (Fase 6): quando os quadros chegam em rajada (por exemplo, os que estavam presos na fila
+de um link lento), o buffer pode crescer muito, e o vídeo fica atrasado esse tempo todo, para sempre. Se
+passar de CLIENT_BUFFER_MAX quadros, deitam-se fora os mais antigos até voltar a CLIENT_BUFFER_FRAMES:
+o vídeo salta para a frente e volta ao atraso de ~250 ms. É a mesma regra dos pacotes atrasados: em tempo
+real não vale a pena mostrar um quadro antigo. Os descartados contam à parte ("saltados"), não como perda.
+
 Reprodução ao ritmo do seq: em cada tique mostra-se o quadro com o seq seguinte. Se esse quadro se perdeu
 (o primeiro do buffer já é posterior), o anterior fica mais um tique no ecrã e o buffer não é gasto.
 Assim uma perda isolada é só um "congelamento" de 50 ms e não vai esvaziando o buffer.
@@ -51,8 +57,9 @@ PLAYING = "a reproduzir"
 
 
 class Player:
-    def __init__(self, buffer_frames=config.CLIENT_BUFFER_FRAMES):
+    def __init__(self, buffer_frames=config.CLIENT_BUFFER_FRAMES, buffer_max=config.CLIENT_BUFFER_MAX):
         self.buffer_frames = buffer_frames
+        self.buffer_max = buffer_max
         # receive/tick correm na thread do leitor; start/stop/qoe vêm também da thread do terminal
         self._lock = threading.Lock()
         self._reset(None, None)
@@ -70,10 +77,15 @@ class Player:
         self.received = 0                   # pacotes aceites no buffer
         self.lost = 0                       # buracos no seq
         self.late = 0                       # atrasados, fora de ordem ou duplicados (descartados)
+        self.skipped = 0                    # descartados por o buffer passar de buffer_max (rajadas)
         self.shown = 0                      # quadros mostrados
         self.frozen = 0                     # tiques em que o quadro do seq se perdeu e ficou o anterior
         self.jitter_ms = 0.0
         self.interruptions = []             # durações (s) das interrupções já terminadas
+        # Mínimo e máximo do buffer desde a última leitura (buffer_window), para o visualizador: o buffer
+        # muda a cada 50 ms e o estado só é escrito de segundo a segundo
+        self._window_min = 0
+        self._window_max = 0
 
     # --- Comandos do utilizador ---
 
@@ -104,6 +116,16 @@ class Player:
             self._update_jitter(packet.arrival, packet.timestamp_ms)
             self.received += 1
             self._buffer.append((packet.seq, packet.payload))
+            self._window_max = max(self._window_max, len(self._buffer))
+
+    def _trim(self):
+        """Buffer acima de buffer_max: larga os quadros mais antigos até ficar com buffer_frames, e a
+        reprodução continua a partir do mais antigo que fica (sem "congelar" nos seq saltados)."""
+        while len(self._buffer) > self.buffer_frames:
+            self._buffer.popleft()
+            self.skipped += 1
+        if self.state == PLAYING:
+            self._next_seq = self._buffer[0][0]
 
     def _restart(self, now):
         """O servidor reiniciou (o seq voltou ao início): os quadros do buffer são da instância antiga e
@@ -126,34 +148,51 @@ class Player:
     def tick(self, now):
         """Chamado a cada DATA_INTERVAL. Devolve o quadro JPEG a mostrar, ou None (mantém-se o anterior)."""
         with self._lock:
-            if self.state == IDLE:
-                return None
-            if self.state == BUFFERING:
-                if len(self._buffer) < self.buffer_frames:
-                    return None
-                self.state = PLAYING
-                self._next_seq = self._buffer[0][0]
-                if self.first_frame_delay is None:
-                    self.first_frame_delay = now - self._requested_at
-                if self._interrupted_at is not None:
-                    self.interruptions.append(now - self._interrupted_at)
-                    self._interrupted_at = None
-            # A reproduzir
-            if not self._buffer:
-                # Buffer vazio: interrupção, só se retoma com o buffer cheio outra vez
-                self.state = BUFFERING
-                self._interrupted_at = now
-                return None
-            seq, frame = self._buffer[0]
-            if seq > self._next_seq:
-                # O quadro deste tique perdeu-se: fica o anterior, sem gastar o buffer
-                self._next_seq += 1
-                self.frozen += 1
-                return None
-            self._buffer.popleft()
-            self._next_seq = seq + 1
-            self.shown += 1
+            frame = self._tick(now)
+            self._window_min = min(self._window_min, len(self._buffer))
             return frame
+
+    def _tick(self, now):
+        """O tique propriamente dito (chamar com o lock)."""
+        if self.state == IDLE:
+            return None
+        if len(self._buffer) > self.buffer_max:
+            # No tique, e não a cada pacote: uma rajada chega quase toda entre dois tiques e é cortada de uma vez
+            self._trim()
+        if self.state == BUFFERING:
+            if len(self._buffer) < self.buffer_frames:
+                return None
+            self.state = PLAYING
+            self._next_seq = self._buffer[0][0]
+            if self.first_frame_delay is None:
+                self.first_frame_delay = now - self._requested_at
+            if self._interrupted_at is not None:
+                self.interruptions.append(now - self._interrupted_at)
+                self._interrupted_at = None
+        # A reproduzir
+        if not self._buffer:
+            # Buffer vazio: interrupção, só se retoma com o buffer cheio outra vez
+            self.state = BUFFERING
+            self._interrupted_at = now
+            return None
+        seq, frame = self._buffer[0]
+        if seq > self._next_seq:
+            # O quadro deste tique perdeu-se: fica o anterior, sem gastar o buffer
+            self._next_seq += 1
+            self.frozen += 1
+            return None
+        self._buffer.popleft()
+        self._next_seq = seq + 1
+        self.shown += 1
+        return frame
+
+    def buffer_window(self):
+        """(mínimo, máximo) do buffer desde a chamada anterior, e recomeça a contar a partir do valor atual.
+        O máximo é o de antes de um corte (_trim), para uma rajada aparecer no visualizador."""
+        with self._lock:
+            window = (self._window_min, self._window_max)
+            self._window_min = self._window_max = len(self._buffer)
+            return window
 
     # --- Métricas QoE ---
 
@@ -172,6 +211,7 @@ class Player:
                 "lost": self.lost,
                 "loss_pct": 100.0 * self.lost / total if total else 0.0,
                 "late": self.late,
+                "skipped": self.skipped,
                 "shown": self.shown,
                 "frozen": self.frozen,
                 "jitter_ms": self.jitter_ms,
@@ -193,7 +233,7 @@ def qoe_text(player, now):
             f"jitter {q['jitter_ms']:.1f} ms, 1.º quadro {first}, "
             f"interrupções {q['interruptions']} (total {q['interrupted_ms']:.0f} ms, "
             f"máx. {q['longest_interruption_ms']:.0f} ms), "
-            f"mostrados {q['shown']}, congelados {q['frozen']}, atrasados {q['late']}")
+            f"mostrados {q['shown']}, congelados {q['frozen']}, atrasados {q['late']}, saltados {q['skipped']}")
 
 
 class WindowError(Exception):
@@ -231,6 +271,22 @@ class ClientService:
         self._stop.set()
         if self._thread is not None:
             self._thread.join()
+
+    def snapshot(self, now=None):
+        """Estado do leitor para o visualizador (ott.snapshot): a QoE da sessão, o buffer e o seu mínimo e
+        máximo desde a última leitura. Só lê o que o leitor já guarda; nada passa pela rede."""
+        q = self.player.qoe(time.monotonic() if now is None else now)
+        buffer_min, buffer_max = self.player.buffer_window()
+        return {
+            "flow": q["flow"], "state": q["state"], "buffer": q["buffer"],
+            "buffer_min": buffer_min, "buffer_max": buffer_max,
+            "target": self.player.buffer_frames, "limit": self.player.buffer_max,
+            "loss_pct": round(q["loss_pct"], 2), "lost": q["lost"], "jitter_ms": round(q["jitter_ms"], 1),
+            "first_frame_ms": None if q["first_frame_ms"] is None else round(q["first_frame_ms"]),
+            "interruptions": q["interruptions"], "interrupted_ms": round(q["interrupted_ms"]),
+            "longest_interruption_ms": round(q["longest_interruption_ms"]),
+            "shown": q["shown"], "frozen": q["frozen"], "late": q["late"], "skipped": q["skipped"],
+        }
 
     def poll(self):
         """Passa ao Player os pacotes que chegaram e dá um tique. Devolve o quadro a mostrar, ou None."""

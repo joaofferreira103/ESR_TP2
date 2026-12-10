@@ -278,10 +278,12 @@ class HysteresisTest(unittest.TestCase):
         self.assertEqual(self.t.take_actions(), [])
 
     def test_large_improvement_switches_with_activate_before_deactivate(self):
+        """Make-before-break: o ACTIVATE à nova sai logo; o DEACTIVATE à antiga só com dados pela nova."""
         self.offer_after_window(6.0)
         self.assertEqual(self.t.routes[FLOW]["upstream"], "O4")
-        self.assertEqual([(a.kind, a.neighbor) for a in self.t.take_actions()],
-                         [(control.ACTIVATE, "O4"), (control.DEACTIVATE, "O2")])
+        self.assertEqual([(a.kind, a.neighbor) for a in self.t.take_actions()], [(control.ACTIVATE, "O4")])
+        self.assertEqual(self.t.data_from(FLOW, "O4"), (True, True))
+        self.assertEqual([(a.kind, a.neighbor) for a in self.t.take_actions()], [(control.DEACTIVATE, "O2")])
 
     def test_kept_route_announces_the_cost_it_really_uses(self):
         self.offer_after_window(8.5)
@@ -320,6 +322,76 @@ class HysteresisTest(unittest.TestCase):
         self.t.on_neighbor_down("O2")
         self.assertNotIn(FLOW, self.t.routes)
         self.assertEqual([(a.kind, a.neighbor) for a in self.t.take_actions()], [(control.DEACTIVATE, "O2")])
+
+
+class MakeBeforeBreakTest(unittest.TestCase):
+    """O3 com a rota ativa pelo O2 (10 ms); o O4 passa a oferecer 6 ms e a rota troca para ele."""
+
+    def setUp(self):
+        self.t = RoutingTable("O3")
+        self.t.on_announce("O2", "O1", (EPOCH, 1), streams(7.0), 3.0, T0)
+        self.t.on_activate("O5", FLOW, T0)
+        self.t.on_announce("O2", "O1", (EPOCH, 2), streams(7.0), 3.0, T0 + 5)
+        self.now = T0 + 5 + config.STABILIZATION_WINDOW
+        self.t.on_announce("O4", "O1", (EPOCH, 2), streams(4.0, 2, "O2"), 2.0, self.now)
+        self.t.take_actions()
+
+    def actions(self):
+        return [(a.kind, a.neighbor) for a in self.t.take_actions()]
+
+    def test_old_upstream_still_accepted_until_new_one_sends(self):
+        self.assertEqual(self.t.routes[FLOW]["upstream"], "O4")
+        self.assertEqual(self.t.data_from(FLOW, "O2"), (True, True))      # a antiga ainda manda
+        self.assertEqual(self.actions(), [])
+        self.assertEqual(self.t.data_from(FLOW, "O5"), (False, True))     # RPF continua a valer
+        self.assertEqual(self.t.data_from(FLOW, "O4"), (True, True))      # 1.º pacote pela nova
+        self.assertEqual(self.actions(), [(control.DEACTIVATE, "O2")])
+        self.assertEqual(self.t.data_from(FLOW, "O2"), (False, False))    # troca terminada
+        self.assertEqual(self.t.data_from(FLOW, "O4"), (True, False))
+
+    def test_old_upstream_released_after_timeout(self):
+        self.assertEqual(self.t.expire_switches(self.now + config.MBB_TIMEOUT - 0.1), [])
+        self.assertEqual(self.t.expire_switches(self.now + config.MBB_TIMEOUT), [(FLOW, "O2")])
+        self.assertEqual(self.actions(), [(control.DEACTIVATE, "O2")])
+        self.assertEqual(self.t.data_from(FLOW, "O2"), (False, False))
+
+    def test_failover_breaks_immediately(self):
+        """A Origem caiu: não há nada a manter, a troca é imediata (como antes)."""
+        t = RoutingTable("O3")
+        t.on_announce("O2", "O1", (EPOCH, 1), streams(7.0), 3.0, T0)
+        t.on_announce("O4", "O1", (EPOCH, 1), streams(9.0, 2, "O2"), 2.0, T0)
+        t.on_activate("O5", FLOW, T0)
+        t.take_actions()
+        t.on_neighbor_down("O2", T0 + 1)
+        self.assertEqual(t.routes[FLOW]["upstream"], "O4")
+        self.assertEqual(t.switching, {})
+        self.assertEqual([(a.kind, a.neighbor) for a in t.take_actions()],
+                         [(control.ACTIVATE, "O4"), (control.DEACTIVATE, "O2")])
+
+    def test_old_upstream_dies_during_switch(self):
+        self.t.on_neighbor_down("O2", self.now + 0.1)
+        self.assertEqual(self.t.switching, {})
+        self.assertNotIn((control.DEACTIVATE, "O2"), self.actions())
+
+    def test_flow_without_destinations_releases_both(self):
+        self.t.on_deactivate("O5", FLOW)
+        self.assertEqual(sorted(self.actions()), [(control.DEACTIVATE, "O2"), (control.DEACTIVATE, "O4")])
+        self.assertEqual(self.t.switching, {})
+
+    def test_old_upstream_that_starts_using_me_ends_the_switch(self):
+        accepted, _ = self.t.on_activate("O2", FLOW, self.now + 0.1)
+        self.assertTrue(accepted)
+        self.assertEqual(self.t.switching, {})
+        self.assertEqual(self.actions(), [])
+
+    def test_switch_back_while_pending_keeps_both_sides_consistent(self):
+        """Nova troca antes de terminar a primeira: a Origem por largar que não é a nova é largada já."""
+        later = self.now + 10
+        self.t.on_announce("O4", "O1", (EPOCH, 3), streams(4.0, 2, "O2"), 2.0, later)
+        self.t.on_announce("O6", "O1", (EPOCH, 3), streams(1.0, 2, "O2"), 1.0, later + config.STABILIZATION_WINDOW)
+        self.assertEqual(self.t.routes[FLOW]["upstream"], "O6")
+        self.assertEqual(self.actions(), [(control.ACTIVATE, "O6"), (control.DEACTIVATE, "O2")])
+        self.assertEqual(self.t.switching[FLOW][0], "O4")
 
 
 class PingTargetsTest(unittest.TestCase):

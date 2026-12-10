@@ -58,7 +58,7 @@ class Node:
         self.repair = OverlayRepair(self.state, self.neighbors, self.scheduler, self.logger,
                                     self._rebootstrap, bind_ip)
         self.routing = RoutingService(self.state, self.neighbors, self.scheduler, self.logger)
-        self.data = DataPlane(self.state, self.logger, bind_ip)
+        self.data = DataPlane(self.state, self.logger, bind_ip, on_actions=self.routing.send_pending_actions)
         self.server = None              # StreamServer, se o nó for servidor (set_server)
         self.client = None              # ClientService, se o nó for cliente (set_client)
         self.window = None              # VideoWindow, se o cliente tiver janela
@@ -177,7 +177,7 @@ class Node:
     def _write_snapshot(self, stopped=False):
         """Estado em logs/estado/<ID>.json para o visualizador (só disco). Uma falha não afeta o nó."""
         try:
-            write_snapshot(build_snapshot(self.state, stopped=stopped))
+            write_snapshot(build_snapshot(self.state, stopped=stopped, client=self.client))
         except OSError as e:
             self.logger.warning(f"não foi possível escrever o estado para o visualizador: {e}")
 
@@ -282,7 +282,10 @@ def main():
     parser.add_argument("--client", action="store_true", help="papel cliente: leitor de vídeo (comando \"ver <fluxo>\")")
     parser.add_argument("--no-gui", action="store_true",
                         help="com --client: sem janela, só recebe os quadros e mede a QoE (testes no CORE)")
+    parser.add_argument("--cost-mode", choices=config.COST_MODES, default=config.COST_MODE,
+                        help="função de custo dos links (por omissão full); latency/hops só para comparar nos testes")
     args = parser.parse_args()
+    config.COST_MODE = args.cost_mode
     streams = None
     if args.no_gui and not args.client:
         parser.error("--no-gui só se usa com --client")
@@ -301,6 +304,7 @@ def main():
     signal.signal(signal.SIGINT, signal.default_int_handler)
 
     node = Node(args.id, args.bootstrapper, args.bind)
+    node.logger.info(f"função de custo dos links: {config.COST_MODE}")
     if streams is not None:
         try:
             node.set_server(streams)
