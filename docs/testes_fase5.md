@@ -211,9 +211,9 @@ No mesmo terminal do n17:
 ## 3. Fim
 
     c stop
-    cp -r logs logs_streaming
+    cp -r logs logs_testes/streaming
 
-A pasta `logs_streaming/` guarda os logs de todos os nós (QoE a cada 10 s e "fim da sessão" de cada stream) para o relatório. Copiar também as respostas dos `qoe` e dos `dados`, que ficam em `logs/<ID>.out`.
+A pasta `logs_testes/streaming/` guarda os logs de todos os nós (QoE a cada 10 s e "fim da sessão" de cada stream) para o relatório. Copiar também as respostas dos `qoe` e dos `dados`, que ficam em `logs/<ID>.out`.
 
 ## Tabela para os resultados
 

@@ -39,12 +39,15 @@
   show heading.where(level: 3): it => text(size: 10pt, style: "italic", weight: "regular", it.body)
 
   // Figuras e tabelas: legenda a 9 pt; nas tabelas a legenda fica por cima
-  set figure(gap: 0.8em)
+  // Figuras e tabelas flutuam para o topo ou o fundo da página, como no LaTeX, sem deixar buracos
+  set figure(gap: 0.8em, placement: auto)
   show figure.caption: set text(size: 9pt)
   show figure.where(kind: table): set figure.caption(position: top)
-  set figure(supplement: it => if it.func() == table { "Tabela" } else { "Fig." })
+  show figure.where(kind: image): set figure(supplement: [Fig.])
+  show figure.where(kind: table): set figure(supplement: [Tabela])
   set table(stroke: none, inset: (x: 5pt, y: 3pt))
-  show table: set text(size: 9pt)
+  show table: set text(size: 8.5pt)
+  show table: set par(justify: false)
 
   // Código e listagens
   show raw: set text(font: "DejaVu Sans Mono", size: 8pt)
@@ -56,9 +59,9 @@
   align(center)[
     #text(size: 14pt, weight: "bold", title)
     #v(1.2em)
-    #authors.map(a => [#a.name (#a.number)]).join(", ", last: " e ")
+    #block(par(justify: false, authors.map(a => [#a.name (#a.number)]).join(", ", last: " e ")))
     #v(0.8em)
-    #text(size: 9pt)[#institute \ #raw(email)]
+    #text(size: 9pt)[#institute #if email != none [\ #raw(email)]]
   ]
   v(1.5em)
   if abstract != none {

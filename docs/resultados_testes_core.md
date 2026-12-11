@@ -1,6 +1,6 @@
 # Resultados dos testes no CORE
 
-Testes da Fase 2 feitos no CORE em 2026-11-16 e 2026-11-17, com `topologias/topologia_ott.xml` e `configs/core_ott.json`, arrancados com `sudo scripts/core.sh start`. Os logs de cada teste estão em `logs_T<n>/`. Os erros encontrados, com causa e proposta de correção, estão em `erros_testes.md` (erros 1 a 7).
+Testes da Fase 2 feitos no CORE em 2026-11-16 e 2026-11-17, com `topologias/topologia_ott.xml` e `configs/core_ott.json`, arrancados com `sudo scripts/core.sh start`. Os logs de cada teste estão em `logs_testes/T<n>/`. Os erros encontrados, com causa e proposta de correção, estão em `erros_testes.md` (erros 1 a 7).
 
 Os testes unitários (`python3 -m unittest discover -s tests`) passam todos na VM. No macOS, 25 deles dão `Errno 55`, porque o macOS só tem o 127.0.0.1 como loopback. Não é um bug do código.
 
