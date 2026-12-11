@@ -12,6 +12,8 @@
 #   crash <ID>           kill -9: deteção quase imediata (ICMP "porta inacessível" no UDP; fecho da ligação no TCP)
 #   freeze <ID>          kill -STOP: falha silenciosa (deteção pelos probes em cerca de 3 s)
 #   unfreeze <ID>        kill -CONT
+#   trafego <ID> <ID_destino> <Mbit/s> [s]   tráfego cruzado UDP do nó ID para o IP do destino (scripts/trafego.py),
+#                        para ocupar um link e testar a medição passiva da largura de banda (bloqueia; Ctrl+C para)
 #
 # Variáveis opcionais:
 #   CONFIG=configs/core_ott.json   topologia; cada nó tem "core_node" (nome do nó no CORE) e,
@@ -174,5 +176,10 @@ case "$CMD" in
     crash)    signal_node 9 "${1:?ID em falta}" ;;
     freeze)   signal_node STOP "${1:?ID em falta}" ;;
     unfreeze) signal_node CONT "${1:?ID em falta}" ;;
-    *)        sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
+    trafego)
+        [ $# -ge 3 ] || { echo "uso: scripts/core.sh trafego <ID> <ID_destino> <Mbit/s> [segundos]"; exit 1; }
+        DEST_IP=$(field "$2" 3); [ -n "$DEST_IP" ] || { echo "ID desconhecido: $2"; exit 1; }
+        in_node "$(core_node_of "$1")" python3 "$PROJECT/scripts/trafego.py" "$DEST_IP" "$3" ${4:-}
+        ;;
+    *)        sed -n '2,27p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
 esac

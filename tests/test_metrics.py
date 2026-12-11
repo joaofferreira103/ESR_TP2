@@ -242,6 +242,88 @@ class PacketPairTest(unittest.TestCase):
         self.assertAlmostEqual(m.throughput(now=1.0 + config.BW_WINDOW + 0.1), 2000 * 8 / config.BW_WINDOW)
 
 
+FLOW = "O1/filmeA"
+FRAME = 9000                      # bytes: um quadro do vídeo de teste
+
+
+def receive(m, start, end, per_second, flow=FLOW):
+    """O link recebe per_second quadros/s do fluxo entre start e end. Devolve end."""
+    step = 1 / per_second
+    t = start
+    while t < end - 1e-9:
+        m.record_data_bytes(FRAME, t, flow)
+        t += step
+    return end
+
+
+class PassiveBandwidthTest(unittest.TestCase):
+    """Medição passiva da largura de banda nos links ativos (Fase 6)."""
+    FULL = 1 / config.DATA_INTERVAL         # 20 quadros/s: o ritmo do servidor
+
+    def test_link_that_delivers_everything_is_not_penalized(self):
+        m = LinkMetrics(now=0.0)
+        now = receive(m, 0.0, 5.0, self.FULL)
+        self.assertIsNone(m.update_passive({FLOW}, now))
+        self.assertIsNone(m.bandwidth(now))
+
+    def test_saturated_link_gets_the_measured_bandwidth(self):
+        m = LinkMetrics(now=0.0)
+        now = receive(m, 0.0, 5.0, 13)          # 65% dos quadros: um link de 1 Mbps com vídeo de 1,5
+        self.assertEqual(m.update_passive({FLOW}, now), "saturated")
+        self.assertAlmostEqual(m.bandwidth(now), m.throughput(now))
+        self.assertAlmostEqual(m.bandwidth(now), 13 * FRAME * 8, delta=FRAME * 8 / config.BW_WINDOW)
+        self.assertIsNone(m.update_passive({FLOW}, now + 0.5))        # continua saturado: nada novo
+
+    def test_not_judged_before_a_full_window(self):
+        m = LinkMetrics(now=0.0)
+        now = receive(m, 0.0, config.BW_WINDOW - 0.5, 10)
+        self.assertIsNone(m.update_passive({FLOW}, now))
+        self.assertIsNone(m.available)
+
+    def test_flow_received_from_another_link_does_not_count(self):
+        # O fluxo mudou de Origem: os quadros deixam de chegar por aqui, mas isso não é saturação
+        m = LinkMetrics(now=0.0)
+        receive(m, 0.0, 4.0, self.FULL)
+        self.assertIsNone(m.update_passive(set(), 6.0))
+        self.assertIsNone(m.available)
+
+    def test_recovery_clears_the_penalty(self):
+        m = LinkMetrics(now=0.0)
+        now = receive(m, 0.0, 5.0, 13)
+        m.update_passive({FLOW}, now)
+        now = receive(m, now, now + config.BW_WINDOW + 0.1, self.FULL)
+        self.assertEqual(m.update_passive({FLOW}, now), "recovered")
+        self.assertIsNone(m.bandwidth(now))
+
+    def test_penalty_is_kept_after_the_route_leaves_and_expires(self):
+        # Sem dados não se mede nada: a estimativa fica BW_HOLD, senão a rota voltava logo e oscilava
+        m = LinkMetrics(now=0.0)
+        now = receive(m, 0.0, 5.0, 13)
+        m.update_passive({FLOW}, now)
+        self.assertIsNone(m.update_passive(set(), now + config.BW_HOLD - 1))
+        self.assertIsNotNone(m.bandwidth(now + config.BW_HOLD - 1))
+        self.assertEqual(m.update_passive(set(), now + config.BW_HOLD + 1), "expired")
+        self.assertIsNone(m.bandwidth(now + config.BW_HOLD + 1))
+
+    def test_bandwidth_is_the_smaller_of_capacity_and_available(self):
+        m = LinkMetrics(now=0.0)
+        m.capacity = lambda: 100e6
+        now = receive(m, 0.0, 5.0, 13)
+        self.assertEqual(m.bandwidth(now), 100e6)
+        m.update_passive({FLOW}, now)
+        self.assertLess(m.bandwidth(now), 2e6)
+
+    def test_saturation_raises_the_full_cost_only(self):
+        m = LinkMetrics(now=0.0)
+        m.srtt, m.rttvar, m.samples = 0.002, 0.0005, config.MIN_SAMPLES
+        now = receive(m, 0.0, 5.0, 13)
+        before = link_cost(m, "full", now=now), link_cost(m, "latency", now=now)
+        m.update_passive({FLOW}, now)
+        # 10 ms × 2 Mbit/s / cerca de 0,94 Mbit/s: cerca de +21 ms
+        self.assertGreater(link_cost(m, "full", now=now) - before[0], 15)
+        self.assertEqual(link_cost(m, "latency", now=now), before[1])
+
+
 class LinkCostTest(unittest.TestCase):
     NOW = 1000.0
 

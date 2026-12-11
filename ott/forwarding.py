@@ -153,8 +153,8 @@ class DataPlane:
                 targets, local = self._targets(route)
                 metrics = self.state.link_metrics.get(p.src)
                 if metrics is not None:
-                    # Medição passiva do débito recebido (usada no custo só na Fase 6)
-                    metrics.record_data_bytes(len(data), time.monotonic())
+                    # Medição passiva do débito e dos quadros recebidos (LinkMetrics.update_passive)
+                    metrics.record_data_bytes(len(data), time.monotonic(), p.flow)
         if actions and self.on_actions is not None:
             self.on_actions()
         if reason is not None:

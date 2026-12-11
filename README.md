@@ -74,6 +74,7 @@ sudo scripts/core.sh freeze O6          # kill -STOP (falha silenciosa); unfreez
 sudo scripts/core.sh crash O6           # kill -9; sudo scripts/core.sh start O6 para voltar a arrancar
 sudo scripts/core.sh stop               # termina tudo (ou: stop O3 O4)
 sudo COST_MODE=latency scripts/core.sh start   # função de custo só de latência (full|latency|hops), para comparar
+sudo scripts/core.sh trafego O3 O5 9.5 60     # tráfego cruzado UDP do O3 para o O5 (medição passiva da largura de banda, teste B2)
 ```
 
 Topologias: `topologias/topologia_ott.xml` (sem limites) e `topologias/topologia_ott_bw.xml` (igual, mas o link n5–n9, O3–O5, a 1 Mbps, para testar a largura de banda no custo). Testes da Fase 6: `docs/testes_fase6.md`.
@@ -133,6 +134,8 @@ Detalhes e decisões em `docs/arvores.md`. Em resumo:
 - Comandos no nó: `rotas`, `ativar <fluxo>`, `desativar <fluxo>`, `ping <fluxo>`. No CORE: `CONFIG=configs/core_arvores.json` (O1 servidor).
 
 Make-before-break (Fase 6): numa troca de Origem pela histerese, a Origem antiga só é largada quando chegam dados pela nova (ou ao fim de 2 s); entretanto aceitam-se as duas e descartam-se os repetidos. O comando `rotas` mostra "a largar X (make-before-break)" durante a troca. Ver `docs/arvores.md`, secção 7.
+
+Largura de banda passiva (Fase 6): em cada link ativo, o nó conta os quadros que chegam de cada fluxo (o servidor envia 20/s). Se chegarem menos de 80 % durante 3 s, o link está saturado: o débito recebido passa a contar como largura de banda no custo (no lugar da capacidade do packet pair, se for menor) durante 30 s, e a rota foge pela histerese. Aparece no log ("link O3 saturado: ...") e no comando `metricas` ("disponível=... (saturado)"). Teste B2 em `docs/testes_fase6.md`.
 
 ## Visualizador
 

@@ -13,8 +13,7 @@ o vídeo, e que o custo completo evita uma ligação sem capacidade que o custo 
 testes no emulador foram essenciais: revelaram nove problemas que os testes unitários não mostravam, quase
 todos ligados à temporização real da rede.
 
-Como trabalho futuro, propomos: usar o débito recebido nas ligações ativas para detetar saturação e
-não ativar um fluxo num caminho sem capacidade (admissão de fluxos); preferir um ramo já ativo quando o
+Como trabalho futuro, propomos: não ativar um fluxo num caminho sem capacidade (admissão de fluxos); preferir um ramo já ativo quando o
 custo for próximo, para partilhar mais ligações (os anúncios já levam o estado de cada _stream_);
 reproduzir um pouco mais devagar ou mais depressa conforme o nível do _buffer_, para compensar a diferença
 entre os relógios do servidor e do cliente; e dividir os quadros em pacotes abaixo da MTU, para uma perda
