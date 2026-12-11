@@ -52,7 +52,7 @@ Com `kill -STOP` não há ICMP: o nó parado não responde a nada e os vizinhos 
 **Esperado:** 1 interrupção de cerca de 3 s (deteção) menos os 250 ms do buffer, ou seja, cerca de 2,8 s; no log do O5, `O3 down (sem resposta aos probes)` e a troca de Origem logo a seguir.
 
     c stop
-    cp -r logs logs_mbb
+    cp -r logs logs_testes/mbb
 
 ## B1. Largura de banda: o caminho curto mas estreito é evitado
 
@@ -75,7 +75,7 @@ Antes de começar, confirmar que o tráfego entre o O5 e o O3 passa mesmo por es
     # esperar 30 s
     c cmd O9 qoe
     c stop
-    cp -r logs logs_bw_full
+    cp -r logs logs_testes/bw_full
 
 **Esperado:** perda de quadros 0 %, sem interrupções.
 
@@ -90,13 +90,13 @@ Antes de começar, confirmar que o tráfego entre o O5 e o O3 passa mesmo por es
     c cmd O9 qoe
     grep "rota O1/filmeA" logs/O5.log
     c stop
-    cp -r logs logs_bw_latency
+    cp -r logs logs_testes/bw_latency
 
 **Esperado:** com o vídeo a passar no link de 1 Mbps, muita perda de quadros e interrupções. Também é possível que a rota fuja do O3 só depois de a fila do link encher (o atraso sobe) e depois volte quando o atraso desce, ou seja, oscile. Isso também é um resultado: só com latência, a rota só reage depois do estrago.
 
 **Corrigido depois do B1b:** o buffer do cliente passou a ter um máximo (`CLIENT_BUFFER_MAX`, 10 quadros). Ao repetir o B1b, o `qoe` deve mostrar "saltados" a subir depois de cada rajada e o buffer de volta a cerca de 5 quadros, em vez de 41.
 
-**Erro 9 (encontrado no teste do buffer, `logs_buffer/`):** na `topologia_ott_bw.xml`, com `freeze` do O4, o vídeo passou todo pelo link de 1 Mbps, a fila encheu e o O5 e o O3 deram-se como mortos um ao outro, em ciclo (34 interrupções). Corrigido: dados e mensagens de controlo contam como sinal de vida. Repetir o teste para confirmar (ver `docs/erros_testes.md`, erro 9).
+**Erro 9 (encontrado no teste do buffer, `logs_testes/buffer/`):** na `topologia_ott_bw.xml`, com `freeze` do O4, o vídeo passou todo pelo link de 1 Mbps, a fila encheu e o O5 e o O3 deram-se como mortos um ao outro, em ciclo (34 interrupções). Corrigido: dados e mensagens de controlo contam como sinal de vida. Repetir o teste para confirmar (ver `docs/erros_testes.md`, erro 9).
 
 ## Tabela para os resultados
 
