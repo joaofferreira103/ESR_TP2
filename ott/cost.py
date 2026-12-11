@@ -21,7 +21,9 @@ def link_cost(metrics, mode=None, now=None):
       disparar durante vários segundos: no CORE, um link com SRTT de 0,5 ms chegou a custar 91 ms.
     - K_LOSS_MS × perda: 10% de perda equivale a +10 ms.
     - W_BW_MS × BW_REQUIRED / capacidade: uma capacidade igual ao débito necessário equivale a +10 ms,
-      e o termo cresce quando a capacidade é menor. Com a capacidade ainda desconhecida vale 0.
+      e o termo cresce quando a capacidade é menor. Com a capacidade ainda desconhecida vale 0. A
+      capacidade é a menor entre a do packet pair e a largura de banda disponível medida passivamente
+      num link ativo saturado (LinkMetrics.update_passive), que conta durante BW_HOLD.
     - HOP_COST: custo fixo por salto: desempata pelo número de saltos e mantém o custo positivo
       (necessário para não haver ciclos no flooding).
 
@@ -53,7 +55,7 @@ def link_cost(metrics, mode=None, now=None):
 
     jitter = min(config.K_JITTER * metrics.rttvar * MS_PER_SECOND, config.JITTER_CAP_MS)
     loss = config.K_LOSS_MS * metrics.loss(now)
-    capacity = metrics.capacity()
+    capacity = metrics.bandwidth(now)       # capacidade (packet pair) ou disponível (medição passiva), a menor
     bw_required = config.BW_REQUIRED_MBPS * BITS_PER_MBIT
     bandwidth = 0 if capacity is None else config.W_BW_MS * bw_required / capacity
     return delay + jitter + loss + bandwidth + config.HOP_COST

@@ -98,6 +98,41 @@ Antes de começar, confirmar que o tráfego entre o O5 e o O3 passa mesmo por es
 
 **Erro 9 (encontrado no teste do buffer, `logs_testes/buffer/`):** na `topologia_ott_bw.xml`, com `freeze` do O4, o vídeo passou todo pelo link de 1 Mbps, a fila encheu e o O5 e o O3 deram-se como mortos um ao outro, em ciclo (34 interrupções). Corrigido: dados e mensagens de controlo contam como sinal de vida. Repetir o teste para confirmar (ver `docs/erros_testes.md`, erro 9).
 
+## B2. Largura de banda disponível: medição passiva com tráfego cruzado
+
+O packet pair mede a **capacidade** de um link, não o que sobra quando outro tráfego o ocupa. A medição passiva vê isso nos links ativos: cada nó conta os quadros que chegam de cada fluxo e, se chegarem menos de 80 % dos 20 por segundo esperados durante 3 s, dá o link como saturado e usa o débito recebido como largura de banda no custo (durante 30 s). Ver `decisoesTP.txt`, "Medição passiva".
+
+Topologia: `topologias/topologia_ott.xml`. No CORE, duplo clique no link **n5–n9** (O3–O5) e pôr **Bandwidth = 10 Mbps** (10000000). Assim o packet pair mede cerca de 10 Mbit/s (+2 ms no custo, a rota não deve mudar por isso), e cabe lá o vídeo (cerca de 1,5 Mbit/s). Confirmar o caminho no terminal do n5 (primeiro salto 10.0.9.2):
+
+    traceroute -n 10.0.15.1
+
+    c start
+    # esperar 60 s (o packet pair precisa de vários pares)
+    c cmd O9 "ver O1/filmeA"
+    # esperar 15 s
+    c cmd O5 rotas                       # a Origem do O1/filmeA deve ser o O3 (se não for, usar o link da Origem que aparecer)
+    c cmd O5 metricas                    # O3: capacidade cerca de 10 Mbit/s, sem "disponível"
+
+Noutro terminal, tráfego cruzado de 9,5 Mbit/s do O3 para o O5 durante 60 s, no mesmo sentido do vídeo (bloqueia até acabar):
+
+    c trafego O3 O5 9.5 60
+
+Enquanto corre:
+
+    grep -E "saturado|recuperou|expirou|rota O1/filmeA|make-before" logs/O5.log | tail
+    c cmd O5 metricas                    # O3: "disponível=... (saturado)" e o custo mais alto
+    c cmd O9 qoe
+
+**Esperado:**
+- Em cerca de 3 a 4 s, no log do O5: `link O3 saturado: chegaram NN% dos quadros esperados; disponível X Mbit/s, custo Y ms`, com X abaixo de 1,5 e o custo cerca de 20 ms ou mais acima do anterior.
+- No anúncio seguinte (até 2 s), `rota O1/filmeA: Origem O3 -> O4` (ou O6) e o DEACTIVATE ao O3 por make-before-break.
+- No O9, alguma perda durante os segundos até à troca e depois vídeo normal.
+- 30 s depois da troca, `link O3: a medição de saturação expirou`. Se o tráfego ainda estiver a correr, a rota pode voltar ao O3 e sair outra vez (limitação conhecida), a não ser que o atraso dos probes na fila cheia já mantenha o O3 caro.
+- Depois de o tráfego acabar e a penalização expirar, a rota pode voltar ao O3.
+
+    c stop
+    cp -r logs logs_testes/bw_passiva
+
 ## Tabela para os resultados
 
 | Teste | Origem do O5 | QoE do O9 (perda, interrupções) | Notas |
@@ -108,3 +143,4 @@ Antes de começar, confirmar que o tráfego entre o O5 e o O3 passa mesmo por es
 | F1 failover (freeze) | O3 → O4 | 56 quadros perdidos (2,8 s), 1 interrupção de 3,2 s | deteção pelos probes (3 s), troca em 3 ms |
 | B1a full | O4 (evita o O3) | 0 % perda, 0 interrupções | capacidade do O3 0,9 a 1,0 Mbit/s, custo cerca de 23 ms (os outros cerca de 2 ms) |
 | B1b latency | O3 → O4 → O3 → O4 | 3 % perda, 4 interrupções (1,8 s no total) | a fila de 1 Mbps faz o atraso subir e a rota foge; quando a fila esvazia volta ao O3 e repete; buffer do cliente cresceu até 41 quadros (2 s de atraso) |
+| B2 passiva (tráfego cruzado) | | | tempo até "saturado", fração dos quadros, disponível, tempo até à troca |

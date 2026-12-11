@@ -9,6 +9,7 @@ import logging
 import unittest
 
 from ott import config
+from ott.metrics import LinkMetrics
 from ott.protocol import control
 from ott.routing import (LOCAL, RENEWAL, RoutingService, RoutingTable, improves_enough)
 from ott.scheduler import Scheduler
@@ -463,6 +464,28 @@ def make_service(node_id, up=()):
     logger.propagate = False
     neighbors = _FakeNeighbors()
     return RoutingService(state, neighbors, Scheduler(logger), logger), neighbors
+
+
+class PassiveBandwidthServiceTest(unittest.TestCase):
+    """check_bandwidth: só os fluxos ativos recebidos por cada link contam na avaliação."""
+
+    def test_saturated_upstream_link_is_penalized(self):
+        service, _ = make_service("O3", up=("O2", "O5"))
+        state = service.state
+        streams = {"filmeA": {"cost": 2.0, "hops": 1, "active": False, "via": "O1"}}
+        with state.lock:
+            state.routing.on_announce("O2", "O1", (EPOCH, 1), streams, 3.0, 100.0)
+            state.routing.on_activate("O5", "O1/filmeA", 100.0)
+            self.assertEqual(state.routing.flows_by_upstream(), {"O2": {"O1/filmeA"}})
+            metrics = {n: LinkMetrics(now=0.0) for n in ("O2", "O5")}
+            state.link_metrics.update(metrics)
+            t = 0.0
+            while t < 5.0:                       # 13 quadros/s pelo O2, abaixo dos 20 esperados
+                metrics["O2"].record_data_bytes(9000, t, "O1/filmeA")
+                t += 1 / 13
+        service.check_bandwidth(now=5.0)
+        self.assertIsNotNone(metrics["O2"].available)
+        self.assertIsNone(metrics["O5"].available)
 
 
 class ServiceTest(unittest.TestCase):

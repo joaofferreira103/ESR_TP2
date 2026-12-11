@@ -119,6 +119,9 @@ na fila atrás do vídeo (SRTT de 3 ms para 2 s) e o O3 e o O5 deram-se como mor
 congestão, mas o vídeo continuou degradado e o canal de controlo acabou por falhar, porque a fila do
 emulador chega a cerca de 10 s de atraso. Sem nenhum caminho com capacidade, nenhuma rota resolve.
 
+#todo[teste B2 (medição passiva com tráfego cruzado numa ligação de 10 Mbps): tempo até à deteção da
+saturação, largura de banda disponível medida e troca de rota.]
+
 == Apreciação crítica <sec:critica>
 
 A solução cumpre os requisitos do enunciado: a _overlay_ forma-se a partir do _bootstrapper_ e mantém-se
@@ -128,8 +131,8 @@ clientes ao mesmo tempo; não há tráfego sem clientes; e as mudanças de rota 
 interrompem o vídeo. As principais limitações são:
 
 - *falhas silenciosas* custam até 3 s de vídeo; detetá-las mais cedo daria falsos positivos com perda;
-- *sem admissão de fluxos:* o _packet pair_ mede a capacidade e não a largura de banda disponível, e um
-  fluxo é ativado mesmo num caminho sem capacidade;
+- *sem admissão de fluxos:* a saturação só é vista depois de o fluxo passar pela ligação, e um fluxo é
+  ativado mesmo num caminho sem capacidade;
 - *fragmentação IP:* um quadro de 9 KB ocupa vários fragmentos, e perder um perde o quadro inteiro;
 - *relógios independentes:* um atraso no servidor pode esvaziar o _buffer_ sem nenhuma falha na rede;
 - *partições:* um nó separado do servidor só o esquece ao fim de 6 s.

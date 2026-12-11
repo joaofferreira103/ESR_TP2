@@ -347,6 +347,15 @@ class RoutingTable:
             if route["state"] == "active" and route["upstream"] is not None:
                 self.outbox.append(Action(control.ACTIVATE, route["upstream"], flow, RENEWAL))
 
+    def flows_by_upstream(self):
+        """{vizinho: {fluxos}} dos fluxos ativos que este nó recebe agora de cada vizinho (a sua Origem).
+        Usado na medição passiva da largura de banda (RoutingService.check_bandwidth)."""
+        flows = {}
+        for flow, route in self.routes.items():
+            if route["state"] == "active" and route["upstream"] is not None:
+                flows.setdefault(route["upstream"], set()).add(flow)
+        return flows
+
     # --- Make-before-break (Fase 6) ---
 
     def data_from(self, flow, src):
@@ -609,6 +618,7 @@ class RoutingService:
             self.scheduler.add_periodic("anuncio", config.ANNOUNCE_INTERVAL, self.send_local_announce)
         self.scheduler.add_periodic("expirar rotas", config.EXPIRY_CHECK_INTERVAL, self.expire)
         self.scheduler.add_periodic("renovar ativações", config.REFRESH_INTERVAL, self.refresh)
+        self.scheduler.add_periodic("largura de banda", config.BW_CHECK_INTERVAL, self.check_bandwidth)
 
     # --- Papel servidor ---
 
@@ -671,6 +681,31 @@ class RoutingService:
             self.logger.info(f"{flow}: Destino {destination} expirou (sem renovação há {config.DEST_EXPIRY:.0f} s)")
         self._log_changes(changes)
         self._send_actions(actions)
+
+    def check_bandwidth(self, now=None):
+        """Medição passiva da largura de banda (Fase 6): em cada link, compara os quadros recebidos dos
+        fluxos ativos que chegam por ele com os esperados (LinkMetrics.update_passive). Um link saturado
+        passa a custar mais no próximo anúncio que chegar por ele, e a rota foge pela histerese.
+        Só mexe nas métricas, por isso não envia nada."""
+        now = time.monotonic() if now is None else now
+        events = []
+        with self.state.lock:
+            by_upstream = self.state.routing.flows_by_upstream()
+            for neighbor_id, metrics in sorted(self.state.link_metrics.items()):
+                flows = by_upstream.get(neighbor_id, set())
+                event = metrics.update_passive(flows, now)
+                if event is not None:
+                    events.append((neighbor_id, event, metrics.delivered_fraction(flows, now),
+                                   metrics.available, link_cost(metrics, now=now)))
+        for neighbor_id, event, fraction, available, cost in events:
+            if event == "saturated":
+                self.logger.info(f"link {neighbor_id} saturado: chegaram {fraction * 100:.0f}% dos quadros "
+                                 f"esperados; disponível {available / 1e6:.2f} Mbit/s, custo {cost:.1f} ms")
+            elif event == "recovered":
+                self.logger.info(f"link {neighbor_id} recuperou: chegam os quadros todos; custo {cost:.1f} ms")
+            else:
+                self.logger.info(f"link {neighbor_id}: a medição de saturação expirou "
+                                 f"({config.BW_HOLD:.0f} s); custo {cost:.1f} ms")
 
     def refresh(self):
         with self.state.lock:

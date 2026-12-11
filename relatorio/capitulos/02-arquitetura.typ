@@ -58,7 +58,11 @@ $ C = "SRTT"/2 + min("RTTVAR", 20) + 100 dot p + 10 dot B_"req" / "cap" + 1 $
 com a perda $p$ entre 0 e 1, a capacidade e o débito necessário $B_"req" = 2$ Mbit/s (o vídeo com margem)
 em Mbit/s, e 1 ms por salto para desempatar pelo número de saltos. Somar penalizações faz a perda e a
 falta de capacidade contarem mesmo quando o atraso é quase nulo, como no CORE sem atrasos configurados.
-Uma ligação ainda sem amostras custa 50 ms, para não ser preferida antes de ser conhecida. Há também modos
+O _packet pair_ mede a capacidade e não o que sobra quando outro tráfego partilha a ligação. Por isso,
+nas ligações ativas, o nó conta também os quadros que chegam de cada fluxo: como o servidor envia 20 por
+segundo, se chegarem menos de 80 % durante 3 s a ligação está saturada, e o débito recebido passa a
+contar como capacidade no custo, durante 30 s (sem essa memória, a rota voltava logo e oscilava). Uma
+ligação ainda sem amostras custa 50 ms, para não ser preferida antes de ser conhecida. Há também modos
 "só latência" e "só saltos", usados para medir o ganho das métricas completas.
 
 == Árvores de distribuição <sec:arvores>

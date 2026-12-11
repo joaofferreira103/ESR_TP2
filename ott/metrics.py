@@ -46,6 +46,13 @@ class LinkMetrics:
         self._pair_start = None         # (pair_id, instante de chegada do idx 0)
         self._dispersions = collections.deque(maxlen=config.PAIR_HISTORY)   # intervalos t1 - t0 dos pares, em s
         self._data = collections.deque()    # (instante, bytes) dos dados recebidos, nos últimos BW_WINDOW s
+        # Medição passiva por fluxo: instantes de chegada dos pacotes nos últimos BW_WINDOW s, e o
+        # início da receção contínua (sem buracos maiores que BW_WINDOW) de cada fluxo
+        self._flow_packets = {}
+        self._flow_start = {}
+        # Largura de banda disponível estimada quando o link ficou saturado (bits/s) e quando foi medida
+        self.available = None
+        self.available_time = None
 
     def on_probe_sent(self, seq, ts):
         self._probes[seq] = [ts, False]
@@ -159,11 +166,74 @@ class LinkMetrics:
             return None
         return config.PAIR_SIZE * BITS_PER_BYTE / dispersion
 
-    def record_data_bytes(self, n, now):
-        """Regista n bytes de dados recebidos deste vizinho (débito passivo e sinal de vida)."""
+    def record_data_bytes(self, n, now, flow=None):
+        """Regista n bytes de dados recebidos deste vizinho (débito passivo e sinal de vida).
+        Com flow, conta também o pacote para a avaliação passiva desse fluxo (update_passive)."""
         self.heard(now)
         self._data.append((now, n))
         self._trim_data(now)
+        if flow is not None:
+            packets = self._flow_packets.setdefault(flow, collections.deque())
+            _trim_times(packets, now)
+            if not packets:
+                self._flow_start[flow] = now        # recomeço da receção deste fluxo
+            packets.append(now)
+
+    def update_passive(self, flows, now):
+        """Avaliação passiva da largura de banda, com os fluxos que este nó recebe agora por este link
+        (rotas ativas com este vizinho como Origem). Devolve "saturated", "recovered", "expired" ou None
+        (nada mudou), para o serviço escrever no log.
+
+        Como o vídeo tem um ritmo conhecido (um pacote por quadro a cada DATA_INTERVAL), um link com
+        capacidade para os fluxos entrega-os todos; um link saturado entrega menos, porque a fila cresce
+        e acaba por descartar. Conta-se, nos fluxos recebidos sem interrupção há pelo menos BW_WINDOW, a
+        fração dos quadros esperados que chegou nessa janela. Abaixo de BW_THRESHOLD o link está
+        saturado, e o débito recebido é a largura de banda que ele consegue dar (available), que passa a
+        entrar no custo como uma capacidade (cost.py). Ao contrário do packet pair, que mede a
+        capacidade do link, isto vê também o outro tráfego que o partilha.
+
+        A estimativa fica BW_HOLD depois da última medição saturada: quando a rota foge do link, deixa
+        de haver dados para medir, e sem esta memória a rota voltava logo e oscilava (teste B1b). Um link
+        que volta a entregar os fluxos todos perde a penalização de imediato.
+        """
+        for flow in list(self._flow_packets):
+            _trim_times(self._flow_packets[flow], now)
+            if not self._flow_packets[flow] and flow not in flows:
+                del self._flow_packets[flow]
+                self._flow_start.pop(flow, None)
+        measured = [f for f in flows
+                    if self._flow_packets.get(f) and now - self._flow_start[f] >= config.BW_WINDOW]
+        if not measured:
+            if self.available is not None and now - self.available_time > config.BW_HOLD:
+                self.available = self.available_time = None
+                return "expired"
+            return None
+        received = sum(len(self._flow_packets[f]) for f in measured)
+        expected = len(measured) * config.BW_WINDOW / config.DATA_INTERVAL
+        if received / expected < config.BW_THRESHOLD:
+            was_ok = self.available is None
+            self.available = self.throughput(now)
+            self.available_time = now
+            return "saturated" if was_ok else None
+        if self.available is not None:
+            self.available = self.available_time = None
+            return "recovered"
+        return None
+
+    def delivered_fraction(self, flows, now):
+        """Fração dos quadros esperados que chegou na janela, nos fluxos indicados (para o log)."""
+        counts = [len(self._flow_packets.get(f, ())) for f in flows]
+        return sum(counts) / (len(counts) * config.BW_WINDOW / config.DATA_INTERVAL) if counts else None
+
+    def bandwidth(self, now=None):
+        """Largura de banda a usar no custo, em bits/s, ou None se for desconhecida: a menor entre a
+        capacidade (packet pair) e a disponível medida passivamente nos últimos BW_HOLD s."""
+        now = time.monotonic() if now is None else now
+        values = [self.capacity()]
+        if self.available is not None and now - self.available_time <= config.BW_HOLD:
+            values.append(self.available)
+        values = [v for v in values if v]          # None (desconhecida) ou 0 (nada medido) não contam
+        return min(values) if values else None
 
     def throughput(self, now=None):
         """Débito recebido nos últimos BW_WINDOW s, em bits/s."""
@@ -176,14 +246,23 @@ class LinkMetrics:
             self._data.popleft()
 
     def snapshot(self, now=None):
-        """srtt e rttvar em ms (None sem amostras), loss como fração, samples, capacity em bits/s (ou None)."""
+        """srtt e rttvar em ms (None sem amostras), loss como fração, samples, capacity em bits/s (ou None) e
+        available, a largura de banda disponível de um link saturado em bits/s (None se não estiver)."""
         return {
             "srtt": None if self.srtt is None else self.srtt * MS_PER_SECOND,
             "rttvar": None if self.rttvar is None else self.rttvar * MS_PER_SECOND,
             "loss": self.loss(now),
             "samples": self.samples,
             "capacity": self.capacity(),
+            "available": self.available if self.available is not None
+            and (time.monotonic() if now is None else now) - self.available_time <= config.BW_HOLD else None,
         }
+
+
+def _trim_times(times, now):
+    """Tira de uma deque de instantes os que têm mais de BW_WINDOW s."""
+    while times and now - times[0] > config.BW_WINDOW:
+        times.popleft()
 
 
 def metrics_text(state):
@@ -200,7 +279,9 @@ def metrics_text(state):
     for nid, s, cost in items:
         lines.append(f"  {nid} srtt={ms(s['srtt'])} rttvar={ms(s['rttvar'])} "
                      f"perda={s['loss'] * 100:.1f}% amostras={s['samples']} "
-                     f"capacidade={mbit(s['capacity'])} custo={cost:.2f} ms")
+                     f"capacidade={mbit(s['capacity'])}"
+                     + ("" if s["available"] is None else f" disponível={mbit(s['available'])} (saturado)")
+                     + f" custo={cost:.2f} ms")
     return "\n".join(lines)
 
 

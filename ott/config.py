@@ -61,8 +61,10 @@ COST_MODE = "full"               # função de custo: "full" (completo), só lat
 COST_MODES = ("full", "latency", "hops")
 
 # --- Largura de banda ---
-BW_THRESHOLD = 0.8               # fração do débito esperado abaixo da qual o link é penalizado
-BW_WINDOW = 3.0                  # s: tempo abaixo do limiar antes de penalizar
+BW_THRESHOLD = 0.8               # fração dos quadros esperados abaixo da qual um link ativo está saturado
+BW_WINDOW = 3.0                  # s: janela da medição passiva (e tempo mínimo de receção antes de a avaliar)
+BW_HOLD = 30.0                   # s: a largura de banda disponível medida num link saturado conta no custo durante este tempo
+BW_CHECK_INTERVAL = 1.0          # s: período da avaliação passiva dos links ativos
 W_BW_MS = 10                     # ms: penalização quando a capacidade é igual ao necessário (capacidade igual ao necessário = +10 ms)
 BW_REQUIRED_MBPS = 2             # Mbps: largura de banda necessária usada no custo do link
 PAIR_INTERVAL = 5.0              # s: intervalo entre packet pairs enviados a cada vizinho
