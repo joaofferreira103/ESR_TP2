@@ -1,0 +1,513 @@
+--- 2026-12-13 14:33:45 arranque de O2 no n10
+14:33:45.406 [O2] INFO função de custo dos links: full
+14:33:45.418 [O2] INFO vizinhos estáticos: O1 (10.0.24.10), O3 (10.0.15.1), O4 (10.0.22.1)
+14:33:45.418 [O2] INFO transporte de controlo: UDP (indicado pelo bootstrapper)
+14:33:45.420 [O2] INFO probes à escuta em 0.0.0.0:5002
+14:33:45.423 [O2] INFO plano de dados à escuta em 0.0.0.0:5001
+14:33:45.424 [O2] INFO controlo (UDP) à escuta em 0.0.0.0:5000
+14:33:45.425 [O2] INFO a ligar a O1 (10.0.24.10)
+14:33:45.425 [O2] INFO a ligar a O3 (10.0.15.1)
+14:33:45.427 [O2] INFO a ligar a O4 (10.0.22.1)
+14:33:45.441 [O2] INFO ligação simultânea com O1: fica a dele (ID menor)
+14:33:45.446 [O2] INFO ligação a O1 (10.0.24.10) estabelecida, iniciada por O1
+14:33:45.447 [O2] DEBUG evento: vizinho O1 up
+14:33:45.449 [O2] INFO ligação simultânea com O3: fica a minha (ID menor)
+14:33:45.450 [O2] DEBUG HELLO_REJECT para O3 não enviado: ligação fechada
+14:33:45.451 [O2] INFO HELLO de O3 rejeitado (duplicate)
+14:33:45.469 [O2] INFO ligação simultânea com O4: fica a minha (ID menor)
+14:33:45.473 [O2] DEBUG HELLO_REJECT para O4 não enviado: ligação fechada
+14:33:45.473 [O2] INFO HELLO de O4 rejeitado (duplicate)
+14:33:45.931 [O2] INFO ligação de saída a O1 abandonada (ficou a ligação iniciada por O1, ID menor)
+14:33:45.936 [O2] INFO ligação a O3 (10.0.15.1) estabelecida, iniciada por mim
+14:33:45.936 [O2] INFO ligação a O4 (10.0.22.1) estabelecida, iniciada por mim
+14:33:45.937 [O2] DEBUG evento: vizinho O3 up
+14:33:45.937 [O2] DEBUG evento: vizinho O4 up
+14:33:47.437 [O2] INFO rota nova O1/filmeA: Origem O1 (1.5 ms)
+14:33:47.438 [O2] INFO rota nova O1/filmeB: Origem O1 (1.5 ms)
+14:33:47.727 [O2] INFO rota nova O8/filmeC: Origem O4 (2.9 ms)
+14:33:47.727 [O2] INFO rota nova O8/filmeD: Origem O4 (2.9 ms)
+14:33:55.430 [O2] INFO Estado de O2: 3 vizinhos (3 up), 3 estáticos
+  O1 10.0.24.10 up estático iniciada pelo vizinho há 10s fila=0
+  O3 10.0.15.1 up estático iniciada por mim há 9s fila=0
+  O4 10.0.22.1 up estático iniciada por mim há 9s fila=0
+14:33:55.433 [O2] INFO Métricas de O2: 3 vizinhos
+  O1 srtt=1.00 ms rttvar=0.37 ms perda=0.0% amostras=50 capacidade=- custo=1.87 ms
+  O3 srtt=0.87 ms rttvar=0.38 ms perda=0.0% amostras=48 capacidade=- custo=1.81 ms
+  O4 srtt=0.79 ms rttvar=0.24 ms perda=0.0% amostras=48 capacidade=- custo=1.64 ms
+14:33:55.434 [O2] INFO Candidatos de O2: 5
+  O1 10.0.24.10 grau 2 indicado por O3 há 5s
+  O3 10.0.15.1 grau 3 indicado por O1 há 5s
+  O5 10.0.23.1 grau 4 indicado por O3, O4 há 5s
+  O6 10.0.20.1 grau 4 indicado por O4 há 5s
+  O8 10.0.22.11 grau 1 indicado por O4 há 5s
+14:33:55.434 [O2] INFO Rotas de O2: 4 fluxos
+  O1/filmeA custo 1.7 ms 1 saltos Origem O1 Destinos [-] inativa
+  O1/filmeB custo 1.7 ms 1 saltos Origem O1 Destinos [-] inativa
+  O8/filmeC custo 3.1 ms 2 saltos Origem O4 Destinos [-] inativa
+  O8/filmeD custo 3.1 ms 2 saltos Origem O4 Destinos [-] inativa
+  candidatos para O1 (ronda 1797172425433/4):
+    O1: filmeA 1.7 ms via None; filmeB 1.7 ms via None (há 2.0s)
+    O3: filmeA 4.3 ms via O1; filmeB 4.3 ms via O1 (há 2.0s)
+  candidatos para O8 (ronda 1797172425719/4):
+    O1: filmeC 7.1 ms via O2; filmeD 7.1 ms via O2 (há 5.7s)
+    O3: filmeC 8.3 ms via O2; filmeD 8.3 ms via O2 (há 5.7s)
+    O4: filmeC 3.1 ms via O8; filmeD 3.1 ms via O8 (há 1.7s)
+14:33:55.435 [O2] INFO Dados de O2: 0 fluxos
+14:34:05.428 [O2] INFO Estado de O2: 3 vizinhos (3 up), 3 estáticos
+  O1 10.0.24.10 up estático iniciada pelo vizinho há 20s fila=0
+  O3 10.0.15.1 up estático iniciada por mim há 19s fila=0
+  O4 10.0.22.1 up estático iniciada por mim há 19s fila=0
+14:34:05.430 [O2] INFO Métricas de O2: 3 vizinhos
+  O1 srtt=0.71 ms rttvar=0.25 ms perda=0.0% amostras=100 capacidade=- custo=1.61 ms
+  O3 srtt=0.56 ms rttvar=0.22 ms perda=0.0% amostras=98 capacidade=- custo=1.50 ms
+  O4 srtt=0.58 ms rttvar=0.21 ms perda=0.0% amostras=98 capacidade=- custo=1.50 ms
+14:34:05.431 [O2] INFO Candidatos de O2: 5
+  O1 10.0.24.10 grau 2 indicado por O3 há 5s
+  O3 10.0.15.1 grau 3 indicado por O1 há 5s
+  O5 10.0.23.1 grau 4 indicado por O3, O4 há 5s
+  O6 10.0.20.1 grau 4 indicado por O4 há 5s
+  O8 10.0.22.11 grau 1 indicado por O4 há 5s
+14:34:05.431 [O2] INFO Rotas de O2: 4 fluxos
+  O1/filmeA custo 2.0 ms 1 saltos Origem O1 Destinos [-] inativa
+  O1/filmeB custo 2.0 ms 1 saltos Origem O1 Destinos [-] inativa
+  O8/filmeC custo 3.3 ms 2 saltos Origem O4 Destinos [-] inativa
+  O8/filmeD custo 3.3 ms 2 saltos Origem O4 Destinos [-] inativa
+  candidatos para O1 (ronda 1797172425433/9):
+    O1: filmeA 2.0 ms via None; filmeB 2.0 ms via None (há 2.0s)
+    O3: filmeA 3.6 ms via O1; filmeB 3.6 ms via O1 (há 2.0s)
+  candidatos para O8 (ronda 1797172425719/9):
+    O3: filmeC 6.7 ms via O5; filmeD 6.7 ms via O5 (há 1.7s)
+    O4: filmeC 3.3 ms via O8; filmeD 3.3 ms via O8 (há 1.7s)
+14:34:05.432 [O2] INFO Dados de O2: 0 fluxos
+14:34:15.429 [O2] INFO Estado de O2: 3 vizinhos (3 up), 3 estáticos
+  O1 10.0.24.10 up estático iniciada pelo vizinho há 30s fila=0
+  O3 10.0.15.1 up estático iniciada por mim há 29s fila=0
+  O4 10.0.22.1 up estático iniciada por mim há 29s fila=0
+14:34:15.429 [O2] INFO Métricas de O2: 3 vizinhos
+  O1 srtt=0.54 ms rttvar=0.25 ms perda=0.0% amostras=150 capacidade=- custo=1.52 ms
+  O3 srtt=0.45 ms rttvar=0.19 ms perda=0.0% amostras=148 capacidade=- custo=1.42 ms
+  O4 srtt=0.39 ms rttvar=0.20 ms perda=0.0% amostras=148 capacidade=- custo=1.39 ms
+14:34:15.429 [O2] INFO Candidatos de O2: 5
+  O1 10.0.24.10 grau 2 indicado por O3 há 5s
+  O3 10.0.15.1 grau 3 indicado por O1 há 5s
+  O5 10.0.23.1 grau 4 indicado por O3, O4 há 5s
+  O6 10.0.20.1 grau 4 indicado por O4 há 5s
+  O8 10.0.22.11 grau 1 indicado por O4 há 5s
+14:34:15.430 [O2] INFO Rotas de O2: 4 fluxos
+  O1/filmeA custo 1.5 ms 1 saltos Origem O1 Destinos [-] inativa
+  O1/filmeB custo 1.5 ms 1 saltos Origem O1 Destinos [-] inativa
+  O8/filmeC custo 2.8 ms 2 saltos Origem O4 Destinos [-] inativa
+  O8/filmeD custo 2.8 ms 2 saltos Origem O4 Destinos [-] inativa
+  candidatos para O1 (ronda 1797172425433/14):
+    O1: filmeA 1.5 ms via None ativo; filmeB 1.5 ms via None (há 2.0s)
+    O3: filmeA 2.7 ms via O1 ativo; filmeB 2.7 ms via O1 (há 2.0s)
+  candidatos para O8 (ronda 1797172425719/14):
+    O3: filmeC 5.7 ms via O5; filmeD 5.7 ms via O5 (há 1.7s)
+    O4: filmeC 2.8 ms via O8; filmeD 2.8 ms via O8 (há 1.7s)
+14:34:15.430 [O2] INFO Dados de O2: 0 fluxos
+14:34:17.442 [O2] INFO rota O1/filmeA: Origem O1 -> O3 (2.7 ms)
+14:34:17.444 [O2] INFO rota O1/filmeB: Origem O1 -> O3 (2.7 ms)
+14:34:17.447 [O2] INFO rota O1/filmeA: Origem O3 -> O1 (3.1 ms)
+14:34:17.449 [O2] INFO rota O1/filmeB: Origem O3 -> O1 (3.1 ms)
+14:34:21.437 [O2] INFO rota O1/filmeA: Origem O1 -> O3 (3.9 ms)
+14:34:21.439 [O2] INFO rota O1/filmeB: Origem O1 -> O3 (3.9 ms)
+14:34:23.438 [O2] INFO rota O1/filmeA: Origem O3 -> O1 (2.6 ms)
+14:34:23.438 [O2] INFO rota O1/filmeB: Origem O3 -> O1 (2.6 ms)
+14:34:25.428 [O2] INFO Estado de O2: 3 vizinhos (3 up), 3 estáticos
+  O1 10.0.24.10 up estático iniciada pelo vizinho há 40s fila=0
+  O3 10.0.15.1 up estático iniciada por mim há 39s fila=0
+  O4 10.0.22.1 up estático iniciada por mim há 39s fila=0
+14:34:25.429 [O2] INFO Métricas de O2: 3 vizinhos
+  O1 srtt=0.79 ms rttvar=0.34 ms perda=0.0% amostras=200 capacidade=- custo=1.74 ms
+  O3 srtt=0.66 ms rttvar=0.26 ms perda=0.0% amostras=198 capacidade=- custo=1.59 ms
+  O4 srtt=0.57 ms rttvar=0.22 ms perda=0.0% amostras=198 capacidade=- custo=1.50 ms
+14:34:25.430 [O2] INFO Candidatos de O2: 5
+  O1 10.0.24.10 grau 2 indicado por O3 há 5s
+  O3 10.0.15.1 grau 3 indicado por O1 há 5s
+  O5 10.0.23.1 grau 4 indicado por O3, O4 há 5s
+  O6 10.0.20.1 grau 4 indicado por O4 há 5s
+  O8 10.0.22.11 grau 1 indicado por O4 há 5s
+14:34:25.430 [O2] INFO Rotas de O2: 4 fluxos
+  O1/filmeA custo 2.6 ms 1 saltos Origem O1 Destinos [-] inativa
+  O1/filmeB custo 2.6 ms 1 saltos Origem O1 Destinos [-] inativa
+  O8/filmeC custo 3.2 ms 2 saltos Origem O4 Destinos [-] inativa
+  O8/filmeD custo 3.2 ms 2 saltos Origem O4 Destinos [-] inativa
+  candidatos para O1 (ronda 1797172425433/19):
+    O1: filmeA 2.6 ms via None ativo; filmeB 2.6 ms via None (há 2.0s)
+    O3: filmeA 3.3 ms via O1 ativo; filmeB 3.3 ms via O1 (há 2.0s)
+    O4: filmeA 6.6 ms via O5; filmeB 6.6 ms via O5 (há 2.0s)
+  candidatos para O8 (ronda 1797172425719/19):
+    O3: filmeC 6.5 ms via O5; filmeD 6.5 ms via O5 (há 1.7s)
+    O4: filmeC 3.2 ms via O8 ativo; filmeD 3.2 ms via O8 (há 1.7s)
+14:34:25.431 [O2] INFO Dados de O2: 0 fluxos
+14:34:35.428 [O2] INFO Estado de O2: 3 vizinhos (3 up), 3 estáticos
+  O1 10.0.24.10 up estático iniciada pelo vizinho há 50s fila=0
+  O3 10.0.15.1 up estático iniciada por mim há 49s fila=0
+  O4 10.0.22.1 up estático iniciada por mim há 49s fila=0
+14:34:35.429 [O2] INFO Métricas de O2: 3 vizinhos
+  O1 srtt=0.54 ms rttvar=0.26 ms perda=0.0% amostras=250 capacidade=- custo=1.53 ms
+  O3 srtt=0.52 ms rttvar=0.25 ms perda=0.0% amostras=248 capacidade=- custo=1.51 ms
+  O4 srtt=0.39 ms rttvar=0.10 ms perda=0.0% amostras=248 capacidade=- custo=1.30 ms
+14:34:35.429 [O2] INFO Candidatos de O2: 5
+  O1 10.0.24.10 grau 2 indicado por O3 há 5s
+  O3 10.0.15.1 grau 3 indicado por O1 há 5s
+  O5 10.0.23.1 grau 4 indicado por O3, O4 há 5s
+  O6 10.0.20.1 grau 4 indicado por O4 há 5s
+  O8 10.0.22.11 grau 1 indicado por O4 há 5s
+14:34:35.430 [O2] INFO Rotas de O2: 4 fluxos
+  O1/filmeA custo 1.4 ms 1 saltos Origem O1 Destinos [-] inativa
+  O1/filmeB custo 1.4 ms 1 saltos Origem O1 Destinos [-] inativa
+  O8/filmeC custo 2.7 ms 2 saltos Origem O4 Destinos [-] inativa
+  O8/filmeD custo 2.7 ms 2 saltos Origem O4 Destinos [-] inativa
+  candidatos para O1 (ronda 1797172425433/24):
+    O1: filmeA 1.4 ms via None ativo; filmeB 1.4 ms via None (há 2.0s)
+    O3: filmeA 2.7 ms via O1 ativo; filmeB 2.7 ms via O1 (há 2.0s)
+  candidatos para O8 (ronda 1797172425719/24):
+    O1: filmeC 5.4 ms via O2; filmeD 5.4 ms via O2 (há 1.7s)
+    O3: filmeC 5.4 ms via O2; filmeD 5.4 ms via O2 (há 1.7s)
+    O4: filmeC 2.7 ms via O8 ativo; filmeD 2.7 ms via O8 (há 1.7s)
+14:34:35.430 [O2] INFO Dados de O2: 0 fluxos
+14:34:39.444 [O2] INFO rota O1/filmeA: Origem O1 -> O3 (2.7 ms)
+14:34:39.447 [O2] INFO rota O1/filmeB: Origem O1 -> O3 (2.7 ms)
+14:34:39.451 [O2] INFO rota O1/filmeA: Origem O3 -> O1 (4.4 ms)
+14:34:39.453 [O2] INFO rota O1/filmeB: Origem O3 -> O1 (4.4 ms)
+14:34:39.731 [O2] INFO rota O8/filmeC: Origem O4 -> O3 (5.5 ms)
+14:34:39.733 [O2] INFO rota O8/filmeD: Origem O4 -> O3 (5.5 ms)
+14:34:39.747 [O2] INFO rota O8/filmeC: Origem O3 -> O4 (7.3 ms)
+14:34:39.749 [O2] INFO rota O8/filmeD: Origem O3 -> O4 (7.3 ms)
+14:34:45.428 [O2] INFO Estado de O2: 3 vizinhos (3 up), 3 estáticos
+  O1 10.0.24.10 up estático iniciada pelo vizinho há 60s fila=0
+  O3 10.0.15.1 up estático iniciada por mim há 59s fila=0
+  O4 10.0.22.1 up estático iniciada por mim há 59s fila=0
+14:34:45.429 [O2] INFO Métricas de O2: 3 vizinhos
+  O1 srtt=0.68 ms rttvar=0.33 ms perda=0.0% amostras=300 capacidade=- custo=1.67 ms
+  O3 srtt=0.57 ms rttvar=0.25 ms perda=0.0% amostras=298 capacidade=- custo=1.54 ms
+  O4 srtt=0.52 ms rttvar=0.25 ms perda=0.0% amostras=298 capacidade=- custo=1.51 ms
+14:34:45.429 [O2] INFO Candidatos de O2: 5
+  O1 10.0.24.10 grau 2 indicado por O3 há 5s
+  O3 10.0.15.1 grau 3 indicado por O1 há 5s
+  O5 10.0.23.1 grau 4 indicado por O3, O4 há 5s
+  O6 10.0.20.1 grau 4 indicado por O4 há 5s
+  O8 10.0.22.11 grau 1 indicado por O4 há 5s
+14:34:45.430 [O2] INFO Rotas de O2: 4 fluxos
+  O1/filmeA custo 2.1 ms 1 saltos Origem O1 Destinos [-] inativa
+  O1/filmeB custo 2.1 ms 1 saltos Origem O1 Destinos [-] inativa
+  O8/filmeC custo 3.5 ms 2 saltos Origem O4 Destinos [-] inativa
+  O8/filmeD custo 3.5 ms 2 saltos Origem O4 Destinos [-] inativa
+  candidatos para O1 (ronda 1797172425433/29):
+    O1: filmeA 2.1 ms via None ativo; filmeB 2.1 ms via None (há 2.0s)
+    O3: filmeA 3.6 ms via O1 ativo; filmeB 3.6 ms via O1 (há 2.0s)
+    O4: filmeA 12.4 ms via O2; filmeB 12.4 ms via O2 (há 6.0s)
+  candidatos para O8 (ronda 1797172425719/29):
+    O1: filmeC 13.3 ms via O2; filmeD 13.3 ms via O2 (há 5.7s)
+    O3: filmeC 7.6 ms via O5; filmeD 7.6 ms via O5 (há 1.6s)
+    O4: filmeC 3.5 ms via O8 ativo; filmeD 3.5 ms via O8 (há 1.7s)
+14:34:45.430 [O2] INFO Dados de O2: 0 fluxos
+14:34:55.428 [O2] INFO Estado de O2: 3 vizinhos (3 up), 3 estáticos
+  O1 10.0.24.10 up estático iniciada pelo vizinho há 70s fila=0
+  O3 10.0.15.1 up estático iniciada por mim há 69s fila=0
+  O4 10.0.22.1 up estático iniciada por mim há 69s fila=0
+14:34:55.429 [O2] INFO Métricas de O2: 3 vizinhos
+  O1 srtt=0.53 ms rttvar=0.24 ms perda=0.0% amostras=350 capacidade=- custo=1.50 ms
+  O3 srtt=0.52 ms rttvar=0.27 ms perda=0.0% amostras=348 capacidade=- custo=1.53 ms
+  O4 srtt=0.48 ms rttvar=0.20 ms perda=0.0% amostras=348 capacidade=- custo=1.44 ms
+14:34:55.430 [O2] INFO Candidatos de O2: 5
+  O1 10.0.24.10 grau 2 indicado por O3 há 5s
+  O3 10.0.15.1 grau 3 indicado por O1 há 5s
+  O5 10.0.23.1 grau 4 indicado por O3, O4 há 5s
+  O6 10.0.20.1 grau 4 indicado por O4 há 5s
+  O8 10.0.22.11 grau 1 indicado por O4 há 5s
+14:34:55.430 [O2] INFO Rotas de O2: 4 fluxos
+  O1/filmeA custo 1.9 ms 1 saltos Origem O1 Destinos [-] inativa
+  O1/filmeB custo 1.9 ms 1 saltos Origem O1 Destinos [-] inativa
+  O8/filmeC custo 3.2 ms 2 saltos Origem O4 Destinos [-] inativa
+  O8/filmeD custo 3.2 ms 2 saltos Origem O4 Destinos [-] inativa
+  candidatos para O1 (ronda 1797172425433/34):
+    O1: filmeA 1.9 ms via None ativo; filmeB 1.9 ms via None (há 2.0s)
+    O3: filmeA 3.2 ms via O1 ativo; filmeB 3.2 ms via O1 (há 2.0s)
+  candidatos para O8 (ronda 1797172425719/34):
+    O3: filmeC 6.1 ms via O5; filmeD 6.1 ms via O5 (há 1.7s)
+    O4: filmeC 3.2 ms via O8 ativo; filmeD 3.2 ms via O8 (há 1.7s)
+14:34:55.430 [O2] INFO Dados de O2: 0 fluxos
+14:35:05.428 [O2] INFO Estado de O2: 3 vizinhos (3 up), 3 estáticos
+  O1 10.0.24.10 up estático iniciada pelo vizinho há 80s fila=0
+  O3 10.0.15.1 up estático iniciada por mim há 79s fila=0
+  O4 10.0.22.1 up estático iniciada por mim há 79s fila=0
+14:35:05.429 [O2] INFO Métricas de O2: 3 vizinhos
+  O1 srtt=0.99 ms rttvar=0.51 ms perda=0.0% amostras=400 capacidade=- custo=2.01 ms
+  O3 srtt=0.99 ms rttvar=0.62 ms perda=0.0% amostras=398 capacidade=- custo=2.11 ms
+  O4 srtt=0.84 ms rttvar=0.34 ms perda=0.0% amostras=398 capacidade=- custo=1.76 ms
+14:35:05.430 [O2] INFO Candidatos de O2: 5
+  O1 10.0.24.10 grau 2 indicado por O3 há 5s
+  O3 10.0.15.1 grau 3 indicado por O1 há 5s
+  O5 10.0.23.1 grau 4 indicado por O3, O4 há 5s
+  O6 10.0.20.1 grau 4 indicado por O4 há 5s
+  O8 10.0.22.11 grau 1 indicado por O4 há 5s
+14:35:05.430 [O2] INFO Rotas de O2: 4 fluxos
+  O1/filmeA custo 1.9 ms 1 saltos Origem O1 Destinos [-] inativa
+  O1/filmeB custo 1.9 ms 1 saltos Origem O1 Destinos [-] inativa
+  O8/filmeC custo 3.3 ms 2 saltos Origem O4 Destinos [-] inativa
+  O8/filmeD custo 3.3 ms 2 saltos Origem O4 Destinos [-] inativa
+  candidatos para O1 (ronda 1797172425433/39):
+    O1: filmeA 1.9 ms via None; filmeB 1.9 ms via None (há 2.0s)
+    O3: filmeA 2.9 ms via O1; filmeB 2.9 ms via O1 (há 2.0s)
+  candidatos para O8 (ronda 1797172425719/39):
+    O3: filmeC 6.0 ms via O5; filmeD 6.0 ms via O5 (há 1.7s)
+    O4: filmeC 3.3 ms via O8; filmeD 3.3 ms via O8 (há 1.7s)
+14:35:05.431 [O2] INFO Dados de O2: 0 fluxos
+14:35:15.428 [O2] INFO Estado de O2: 3 vizinhos (3 up), 3 estáticos
+  O1 10.0.24.10 up estático iniciada pelo vizinho há 90s fila=0
+  O3 10.0.15.1 up estático iniciada por mim há 89s fila=0
+  O4 10.0.22.1 up estático iniciada por mim há 89s fila=0
+14:35:15.429 [O2] INFO Métricas de O2: 3 vizinhos
+  O1 srtt=0.53 ms rttvar=0.22 ms perda=0.0% amostras=450 capacidade=- custo=1.48 ms
+  O3 srtt=0.42 ms rttvar=0.23 ms perda=0.0% amostras=448 capacidade=- custo=1.44 ms
+  O4 srtt=0.35 ms rttvar=0.17 ms perda=0.0% amostras=448 capacidade=- custo=1.34 ms
+14:35:15.429 [O2] INFO Candidatos de O2: 5
+  O1 10.0.24.10 grau 2 indicado por O3 há 5s
+  O3 10.0.15.1 grau 3 indicado por O1 há 5s
+  O5 10.0.23.1 grau 3 indicado por O3, O4 há 5s
+  O6 10.0.20.1 grau 4 indicado por O4 há 15s
+  O8 10.0.22.11 grau 1 indicado por O4 há 5s
+14:35:15.430 [O2] INFO Rotas de O2: 4 fluxos
+  O1/filmeA custo 1.6 ms 1 saltos Origem O1 Destinos [-] inativa
+  O1/filmeB custo 1.6 ms 1 saltos Origem O1 Destinos [-] inativa
+  O8/filmeC custo 2.9 ms 2 saltos Origem O4 Destinos [-] inativa
+  O8/filmeD custo 2.9 ms 2 saltos Origem O4 Destinos [-] inativa
+  candidatos para O1 (ronda 1797172425433/44):
+    O1: filmeA 1.6 ms via None; filmeB 1.6 ms via None (há 2.0s)
+    O3: filmeA 3.0 ms via O1; filmeB 3.0 ms via O1 (há 2.0s)
+  candidatos para O8 (ronda 1797172425719/44):
+    O3: filmeC 6.0 ms via O5; filmeD 6.0 ms via O5 (há 1.7s)
+    O4: filmeC 2.9 ms via O8; filmeD 2.9 ms via O8 (há 1.7s)
+14:35:15.430 [O2] INFO Dados de O2: 0 fluxos
+14:35:21.438 [O2] INFO rota O1/filmeA: Origem O1 -> O3 (3.5 ms)
+14:35:21.439 [O2] INFO rota O1/filmeA: Origem O3 -> O1 (4.9 ms)
+14:35:21.439 [O2] INFO rota O1/filmeB: Origem O1 -> O3 (3.5 ms)
+14:35:21.440 [O2] INFO rota O1/filmeB: Origem O3 -> O1 (4.9 ms)
+14:35:25.428 [O2] INFO Estado de O2: 3 vizinhos (3 up), 3 estáticos
+  O1 10.0.24.10 up estático iniciada pelo vizinho há 100s fila=0
+  O3 10.0.15.1 up estático iniciada por mim há 99s fila=0
+  O4 10.0.22.1 up estático iniciada por mim há 99s fila=0
+14:35:25.429 [O2] INFO Métricas de O2: 3 vizinhos
+  O1 srtt=1.24 ms rttvar=0.37 ms perda=0.0% amostras=500 capacidade=- custo=1.99 ms
+  O3 srtt=1.07 ms rttvar=0.27 ms perda=0.0% amostras=498 capacidade=- custo=1.81 ms
+  O4 srtt=0.95 ms rttvar=0.31 ms perda=0.0% amostras=498 capacidade=- custo=1.79 ms
+14:35:25.430 [O2] INFO Candidatos de O2: 5
+  O1 10.0.24.10 grau 2 indicado por O3 há 5s
+  O3 10.0.15.1 grau 3 indicado por O1 há 5s
+  O5 10.0.23.1 grau 3 indicado por O3, O4 há 5s
+  O6 10.0.20.1 grau 4 indicado por O4 há 25s
+  O8 10.0.22.11 grau 1 indicado por O4 há 5s
+14:35:25.431 [O2] INFO Rotas de O2: 4 fluxos
+  O1/filmeA custo 2.7 ms 1 saltos Origem O1 Destinos [-] inativa
+  O1/filmeB custo 2.7 ms 1 saltos Origem O1 Destinos [-] inativa
+  O8/filmeC custo 3.3 ms 2 saltos Origem O4 Destinos [-] inativa
+  O8/filmeD custo 3.3 ms 2 saltos Origem O4 Destinos [-] inativa
+  candidatos para O1 (ronda 1797172425433/49):
+    O1: filmeA 2.7 ms via None; filmeB 2.7 ms via None (há 2.0s)
+    O3: filmeA 4.7 ms via O1; filmeB 4.7 ms via O1 (há 2.0s)
+    O4: filmeA 7.1 ms via O2; filmeB 7.1 ms via O2 (há 4.0s)
+  candidatos para O8 (ronda 1797172425719/49):
+    O1: filmeC 10.3 ms via O3; filmeD 10.3 ms via O3 (há 1.7s)
+    O3: filmeC 8.1 ms via O2; filmeD 8.1 ms via O2 (há 1.7s)
+    O4: filmeC 3.3 ms via O8; filmeD 3.3 ms via O8 (há 1.7s)
+14:35:25.432 [O2] INFO Dados de O2: 0 fluxos
+14:35:35.429 [O2] INFO Estado de O2: 3 vizinhos (3 up), 3 estáticos
+  O1 10.0.24.10 up estático iniciada pelo vizinho há 110s fila=0
+  O3 10.0.15.1 up estático iniciada por mim há 109s fila=0
+  O4 10.0.22.1 up estático iniciada por mim há 109s fila=0
+14:35:35.430 [O2] INFO Métricas de O2: 3 vizinhos
+  O1 srtt=1.51 ms rttvar=1.78 ms perda=0.0% amostras=550 capacidade=- custo=3.53 ms
+  O3 srtt=0.78 ms rttvar=0.53 ms perda=0.0% amostras=548 capacidade=- custo=1.92 ms
+  O4 srtt=0.50 ms rttvar=0.23 ms perda=0.0% amostras=548 capacidade=- custo=1.48 ms
+14:35:35.430 [O2] INFO Candidatos de O2: 5
+  O1 10.0.24.10 grau 2 indicado por O3 há 5s
+  O3 10.0.15.1 grau 3 indicado por O1 há 5s
+  O5 10.0.23.1 grau 3 indicado por O3, O4 há 5s
+  O6 10.0.20.1 grau 4 indicado por O4 há 35s
+  O8 10.0.22.11 grau 1 indicado por O4 há 5s
+14:35:35.431 [O2] INFO Rotas de O2: 4 fluxos
+  O1/filmeA custo 1.8 ms 1 saltos Origem O1 Destinos [-] inativa
+  O1/filmeB custo 1.8 ms 1 saltos Origem O1 Destinos [-] inativa
+  O8/filmeC custo 3.2 ms 2 saltos Origem O4 Destinos [-] inativa
+  O8/filmeD custo 3.2 ms 2 saltos Origem O4 Destinos [-] inativa
+  candidatos para O1 (ronda 1797172425433/54):
+    O1: filmeA 1.8 ms via None; filmeB 1.8 ms via None (há 2.0s)
+    O3: filmeA 3.1 ms via O1; filmeB 3.1 ms via O1 (há 2.0s)
+  candidatos para O8 (ronda 1797172425719/54):
+    O1: filmeC 7.4 ms via O2; filmeD 7.4 ms via O2 (há 3.7s)
+    O3: filmeC 7.1 ms via O2; filmeD 7.1 ms via O2 (há 3.7s)
+    O4: filmeC 3.2 ms via O8; filmeD 3.2 ms via O8 (há 1.7s)
+14:35:35.431 [O2] INFO Dados de O2: 0 fluxos
+14:35:35.438 [O2] INFO rota O1/filmeA: Origem O1 -> O3 (3.1 ms)
+14:35:35.439 [O2] INFO rota O1/filmeA: Origem O3 -> O1 (3.5 ms)
+14:35:35.439 [O2] INFO rota O1/filmeB: Origem O1 -> O3 (3.1 ms)
+14:35:35.440 [O2] INFO rota O1/filmeB: Origem O3 -> O1 (3.5 ms)
+14:35:39.437 [O2] INFO rota O1/filmeA: Origem O1 -> O3 (3.3 ms)
+14:35:39.438 [O2] INFO rota O1/filmeB: Origem O1 -> O3 (3.3 ms)
+14:35:43.441 [O2] INFO rota O1/filmeA: Origem O3 -> O1 (4.5 ms)
+14:35:43.445 [O2] INFO rota O1/filmeB: Origem O3 -> O1 (4.5 ms)
+14:35:45.428 [O2] INFO Estado de O2: 3 vizinhos (3 up), 3 estáticos
+  O1 10.0.24.10 up estático iniciada pelo vizinho há 120s fila=0
+  O3 10.0.15.1 up estático iniciada por mim há 119s fila=0
+  O4 10.0.22.1 up estático iniciada por mim há 119s fila=0
+14:35:45.429 [O2] INFO Métricas de O2: 3 vizinhos
+  O1 srtt=1.27 ms rttvar=1.27 ms perda=0.0% amostras=600 capacidade=- custo=2.91 ms
+  O3 srtt=1.01 ms rttvar=0.90 ms perda=0.0% amostras=598 capacidade=- custo=2.40 ms
+  O4 srtt=0.95 ms rttvar=0.97 ms perda=0.0% amostras=598 capacidade=- custo=2.45 ms
+14:35:45.430 [O2] INFO Candidatos de O2: 5
+  O1 10.0.24.10 grau 2 indicado por O3 há 5s
+  O3 10.0.15.1 grau 3 indicado por O1 há 5s
+  O5 10.0.23.1 grau 3 indicado por O3, O4 há 5s
+  O6 10.0.20.1 grau 4 indicado por O4 há 45s
+  O8 10.0.22.11 grau 1 indicado por O4 há 5s
+14:35:45.430 [O2] INFO Rotas de O2: 4 fluxos
+  O1/filmeA custo 4.5 ms 1 saltos Origem O1 Destinos [-] inativa
+  O1/filmeB custo 4.5 ms 1 saltos Origem O1 Destinos [-] inativa
+  O8/filmeC custo 3.9 ms 2 saltos Origem O4 Destinos [-] inativa
+  O8/filmeD custo 3.9 ms 2 saltos Origem O4 Destinos [-] inativa
+  candidatos para O1 (ronda 1797172425433/59):
+    O1: filmeA 4.5 ms via None; filmeB 4.5 ms via None (há 2.0s)
+    O3: filmeA 5.1 ms via O1; filmeB 5.1 ms via O1 (há 2.0s)
+    O4: filmeA 8.1 ms via O5; filmeB 8.1 ms via O5 (há 6.0s)
+  candidatos para O8 (ronda 1797172425719/59):
+    O1: filmeC 12.5 ms via O3; filmeD 12.5 ms via O3 (há 1.7s)
+    O3: filmeC 7.6 ms via O2; filmeD 7.6 ms via O2 (há 1.7s)
+    O4: filmeC 3.9 ms via O8; filmeD 3.9 ms via O8 (há 1.7s)
+14:35:45.430 [O2] INFO Dados de O2: 0 fluxos
+14:35:50.484 [O2] INFO O1/filmeA: Destino novo O4
+14:35:50.485 [O2] INFO ACTIVATE O1/filmeA -> O1 (fluxo ativado)
+14:35:51.423 [O2] DEBUG ACTIVATE O1/filmeA -> O1 (renovação)
+14:35:51.465 [O2] DEBUG ACTIVATE O1/filmeA de O4 (renovação)
+14:35:53.423 [O2] DEBUG ACTIVATE O1/filmeA -> O1 (renovação)
+14:35:53.465 [O2] DEBUG ACTIVATE O1/filmeA de O4 (renovação)
+14:35:55.423 [O2] DEBUG ACTIVATE O1/filmeA -> O1 (renovação)
+14:35:55.428 [O2] INFO Estado de O2: 3 vizinhos (3 up), 3 estáticos
+  O1 10.0.24.10 up estático iniciada pelo vizinho há 130s fila=0
+  O3 10.0.15.1 up estático iniciada por mim há 129s fila=0
+  O4 10.0.22.1 up estático iniciada por mim há 129s fila=0
+14:35:55.428 [O2] INFO Métricas de O2: 3 vizinhos
+  O1 srtt=0.41 ms rttvar=0.16 ms perda=0.0% amostras=650 capacidade=- custo=1.36 ms
+  O3 srtt=0.39 ms rttvar=0.17 ms perda=0.0% amostras=648 capacidade=- custo=1.37 ms
+  O4 srtt=0.31 ms rttvar=0.13 ms perda=0.0% amostras=648 capacidade=- custo=1.29 ms
+14:35:55.429 [O2] INFO Candidatos de O2: 5
+  O1 10.0.24.10 grau 2 indicado por O3 há 5s
+  O3 10.0.15.1 grau 3 indicado por O1 há 5s
+  O5 10.0.23.1 grau 4 indicado por O3, O4 há 5s
+  O6 10.0.20.1 grau 4 indicado por O4 há 5s
+  O8 10.0.22.11 grau 1 indicado por O4 há 5s
+14:35:55.429 [O2] INFO Rotas de O2: 4 fluxos
+  O1/filmeA custo 1.5 ms 1 saltos Origem O1 Destinos [O4 (4s)] ativa
+  O1/filmeB custo 1.5 ms 1 saltos Origem O1 Destinos [-] inativa
+  O8/filmeC custo 3.1 ms 2 saltos Origem O4 Destinos [-] inativa
+  O8/filmeD custo 3.1 ms 2 saltos Origem O4 Destinos [-] inativa
+  candidatos para O1 (ronda 1797172425433/64):
+    O1: filmeA 1.5 ms via None ativo; filmeB 1.5 ms via None (há 2.0s)
+    O3: filmeA 3.1 ms via O1; filmeB 3.1 ms via O1 (há 2.0s)
+    O4: filmeA 5.0 ms via O2 ativo; filmeB 5.0 ms via O2 (há 4.7s)
+  candidatos para O8 (ronda 1797172425719/64):
+    O3: filmeC 6.2 ms via O2; filmeD 6.2 ms via O2 (há 1.7s)
+    O4: filmeC 3.1 ms via O8 ativo; filmeD 3.1 ms via O8 (há 1.7s)
+14:35:55.429 [O2] INFO Dados de O2: 1 fluxos
+  O1/filmeA: recebidos 99, reenviados 99
+14:35:55.465 [O2] DEBUG ACTIVATE O1/filmeA de O4 (renovação)
+14:35:57.424 [O2] DEBUG ACTIVATE O1/filmeA -> O1 (renovação)
+14:35:57.464 [O2] DEBUG ACTIVATE O1/filmeA de O4 (renovação)
+14:35:59.424 [O2] DEBUG ACTIVATE O1/filmeA -> O1 (renovação)
+14:35:59.465 [O2] DEBUG ACTIVATE O1/filmeA de O4 (renovação)
+14:35:59.744 [O2] INFO rota O8/filmeC: Origem O4 -> O1 (11.6 ms)
+14:35:59.749 [O2] INFO rota O8/filmeD: Origem O4 -> O1 (11.6 ms)
+14:35:59.747 [O2] INFO rota O8/filmeC: Origem O1 -> O3 (7.6 ms)
+14:35:59.752 [O2] INFO rota O8/filmeD: Origem O1 -> O3 (7.6 ms)
+14:35:59.754 [O2] INFO rota O8/filmeC: Origem O3 -> O1 (11.6 ms)
+14:35:59.756 [O2] INFO rota O8/filmeD: Origem O3 -> O1 (11.6 ms)
+14:35:59.755 [O2] INFO rota O8/filmeC: Origem O1 -> O4 (14.9 ms)
+14:35:59.758 [O2] INFO rota O8/filmeD: Origem O1 -> O4 (14.9 ms)
+14:36:01.424 [O2] DEBUG ACTIVATE O1/filmeA -> O1 (renovação)
+14:36:01.598 [O2] DEBUG ACTIVATE O1/filmeA de O4 (renovação)
+14:36:03.424 [O2] DEBUG ACTIVATE O1/filmeA -> O1 (renovação)
+14:36:03.465 [O2] DEBUG ACTIVATE O1/filmeA de O4 (renovação)
+14:36:05.424 [O2] DEBUG ACTIVATE O1/filmeA -> O1 (renovação)
+14:36:05.428 [O2] INFO Estado de O2: 3 vizinhos (3 up), 3 estáticos
+  O1 10.0.24.10 up estático iniciada pelo vizinho há 140s fila=0
+  O3 10.0.15.1 up estático iniciada por mim há 139s fila=0
+  O4 10.0.22.1 up estático iniciada por mim há 139s fila=0
+14:36:05.429 [O2] INFO Métricas de O2: 3 vizinhos
+  O1 srtt=1.49 ms rttvar=1.70 ms perda=0.0% amostras=700 capacidade=- custo=3.45 ms
+  O3 srtt=1.32 ms rttvar=1.24 ms perda=0.0% amostras=698 capacidade=- custo=2.91 ms
+  O4 srtt=1.20 ms rttvar=1.33 ms perda=0.0% amostras=698 capacidade=- custo=2.93 ms
+14:36:05.429 [O2] INFO Candidatos de O2: 5
+  O1 10.0.24.10 grau 2 indicado por O3 há 5s
+  O3 10.0.15.1 grau 3 indicado por O1 há 5s
+  O5 10.0.23.1 grau 4 indicado por O3, O4 há 5s
+  O6 10.0.20.1 grau 4 indicado por O4 há 5s
+  O8 10.0.22.11 grau 1 indicado por O4 há 5s
+14:36:05.429 [O2] INFO Rotas de O2: 4 fluxos
+  O1/filmeA custo 2.8 ms 1 saltos Origem O1 Destinos [O4 (4s)] ativa
+  O1/filmeB custo 2.8 ms 1 saltos Origem O1 Destinos [-] inativa
+  O8/filmeC custo 4.0 ms 2 saltos Origem O4 Destinos [-] inativa
+  O8/filmeD custo 4.0 ms 2 saltos Origem O4 Destinos [-] inativa
+  candidatos para O1 (ronda 1797172425433/69):
+    O1: filmeA 2.8 ms via None ativo; filmeB 2.8 ms via None (há 2.0s)
+    O3: filmeA 4.3 ms via O1; filmeB 4.3 ms via O1 (há 2.0s)
+    O4: filmeA 23.5 ms via O2 ativo; filmeB 23.5 ms via O2 (há 6.0s)
+  candidatos para O8 (ronda 1797172425719/69):
+    O1: filmeC 16.6 ms via O3; filmeD 16.6 ms via O3 (há 3.7s)
+    O3: filmeC 9.0 ms via O5; filmeD 9.0 ms via O5 (há 1.7s)
+    O4: filmeC 4.0 ms via O8 ativo; filmeD 4.0 ms via O8 (há 1.7s)
+14:36:05.429 [O2] INFO Dados de O2: 1 fluxos
+  O1/filmeA: recebidos 297, reenviados 297
+14:36:05.465 [O2] DEBUG ACTIVATE O1/filmeA de O4 (renovação)
+14:36:07.424 [O2] DEBUG ACTIVATE O1/filmeA -> O1 (renovação)
+14:36:07.465 [O2] DEBUG ACTIVATE O1/filmeA de O4 (renovação)
+14:36:09.424 [O2] DEBUG ACTIVATE O1/filmeA -> O1 (renovação)
+14:36:09.465 [O2] DEBUG ACTIVATE O1/filmeA de O4 (renovação)
+14:36:11.424 [O2] DEBUG ACTIVATE O1/filmeA -> O1 (renovação)
+14:36:11.465 [O2] DEBUG ACTIVATE O1/filmeA de O4 (renovação)
+14:36:13.424 [O2] DEBUG ACTIVATE O1/filmeA -> O1 (renovação)
+14:36:13.464 [O2] DEBUG ACTIVATE O1/filmeA de O4 (renovação)
+14:36:15.424 [O2] DEBUG ACTIVATE O1/filmeA -> O1 (renovação)
+14:36:15.428 [O2] INFO Estado de O2: 3 vizinhos (3 up), 3 estáticos
+  O1 10.0.24.10 up estático iniciada pelo vizinho há 150s fila=0
+  O3 10.0.15.1 up estático iniciada por mim há 149s fila=0
+  O4 10.0.22.1 up estático iniciada por mim há 149s fila=0
+14:36:15.429 [O2] INFO Métricas de O2: 3 vizinhos
+  O1 srtt=0.79 ms rttvar=0.29 ms perda=0.0% amostras=750 capacidade=- custo=1.69 ms
+  O3 srtt=0.74 ms rttvar=0.21 ms perda=0.0% amostras=748 capacidade=- custo=1.58 ms
+  O4 srtt=0.68 ms rttvar=0.37 ms perda=0.0% amostras=748 capacidade=- custo=1.72 ms
+14:36:15.429 [O2] INFO Candidatos de O2: 5
+  O1 10.0.24.10 grau 2 indicado por O3 há 5s
+  O3 10.0.15.1 grau 3 indicado por O1 há 5s
+  O5 10.0.23.1 grau 4 indicado por O3, O4 há 5s
+  O6 10.0.20.1 grau 4 indicado por O4 há 5s
+  O8 10.0.22.11 grau 1 indicado por O4 há 5s
+14:36:15.429 [O2] INFO Rotas de O2: 4 fluxos
+  O1/filmeA custo 1.8 ms 1 saltos Origem O1 Destinos [O4 (4s)] ativa
+  O1/filmeB custo 1.8 ms 1 saltos Origem O1 Destinos [-] inativa
+  O8/filmeC custo 3.2 ms 2 saltos Origem O4 Destinos [-] inativa
+  O8/filmeD custo 3.2 ms 2 saltos Origem O4 Destinos [-] inativa
+  candidatos para O1 (ronda 1797172425433/74):
+    O1: filmeA 1.8 ms via None ativo; filmeB 1.8 ms via None (há 2.0s)
+    O3: filmeA 3.2 ms via O1; filmeB 3.2 ms via O1 (há 2.0s)
+    O4: filmeA 5.1 ms via O2 ativo; filmeB 5.1 ms via O2 (há 2.0s)
+  candidatos para O8 (ronda 1797172425719/74):
+    O3: filmeC 6.1 ms via O2; filmeD 6.1 ms via O2 (há 3.7s)
+    O4: filmeC 3.2 ms via O8 ativo; filmeD 3.2 ms via O8 (há 1.7s)
+14:36:15.430 [O2] INFO Dados de O2: 1 fluxos
+  O1/filmeA: recebidos 497, reenviados 497
+14:36:15.465 [O2] DEBUG ACTIVATE O1/filmeA de O4 (renovação)
+14:36:17.424 [O2] DEBUG ACTIVATE O1/filmeA -> O1 (renovação)
+14:36:17.465 [O2] DEBUG ACTIVATE O1/filmeA de O4 (renovação)
+14:36:19.424 [O2] DEBUG ACTIVATE O1/filmeA -> O1 (renovação)
+14:36:19.465 [O2] DEBUG ACTIVATE O1/filmeA de O4 (renovação)
+14:36:19.581 [O2] INFO O1 saiu
+14:36:19.582 [O2] DEBUG evento: vizinho O1 down (saiu)
+14:36:19.583 [O2] INFO perdi O1; vizinhos restantes: 2; sem aresta nova
+14:36:19.583 [O2] INFO rota O1/filmeA: Origem O1 -> O3 (3.2 ms)
+14:36:19.583 [O2] INFO rota O1/filmeB: Origem O1 -> O3 (3.2 ms)
+14:36:19.583 [O2] INFO ACTIVATE O1/filmeA -> O3 (mudança de Origem)
+14:36:19.584 [O2] DEBUG DEACTIVATE O1/filmeA -> O1 (mudança de Origem) não enviado: vizinho não está up
+14:36:19.586 [O2] INFO a terminar
+14:36:19.587 [O2] INFO LEAVE enviado a 2 vizinhos; ligações fechadas
+14:36:20.039 [O2] INFO terminado

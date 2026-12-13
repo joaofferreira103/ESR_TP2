@@ -186,21 +186,30 @@ class OverlayRepair:
                 self._repairing = False
 
     def repair(self):
-        """Mede os candidatos e liga-se ao melhor que aceitar. Bloqueia."""
+        """Mede os candidatos e liga-se ao melhor que aceitar. Bloqueia.
+
+        Os candidatos que recusam estão quase sempre cheios (X_MAX) porque ainda contam o nó que falhou:
+        só o dão como morto quando o detetam (ICMP em cerca de 0,2 s, probes em DEAD_TIMEOUT). Por isso,
+        antes de arriscar um candidato suspeito (ilha, erro 1) ou de voltar ao bootstrapper, volta a
+        tentar os outros durante REPAIR_FULL_WAIT. Visto no P2 (crash do O6): o O4 e o O5 recusaram
+        "full" 4 ms depois da falha e o O7 ligou-se ao O10, formando a ilha {O7, O10}.
+        """
         self.logger.warning("nó isolado: a iniciar a reparação")
-        for candidate_id, ip, rtt in self._rank_candidates():
-            if self._no_longer_needed():
-                self._log_cancelled()
-                return
-            self.logger.info(f"reparação: HELLO a {candidate_id} ({ip}), RTT {rtt * 1000:.2f} ms")
-            with self.state.lock:
-                # Voltar a ligar a um vizinho original não é uma aresta nova
-                dynamic = candidate_id not in self.state.static_neighbors
-            if self.neighbors.connect_to(candidate_id, ip, dynamic=dynamic):
-                # Liga-se a um só: depois disto já não está isolado
-                self.logger.info(f"reparação concluída: ligado a {candidate_id}")
-                return
-            self.logger.info(f"reparação: {candidate_id} não aceitou, a tentar o seguinte")
+        ranked = self._rank_candidates()
+        safe = [c for c in ranked if not c[3]]
+        suspects = [c for c in ranked if c[3]]
+        result = self._try_candidates(safe)
+        if result is None and safe and config.REPAIR_FULL_WAIT > 0:
+            self.logger.info(f"reparação: nenhum candidato seguro aceitou; a tentar de novo durante "
+                             f"{config.REPAIR_FULL_WAIT:.0f} s (podem ainda contar o nó que falhou)")
+            deadline = time.monotonic() + config.REPAIR_FULL_WAIT
+            while result is None and time.monotonic() < deadline:
+                time.sleep(config.REPAIR_FULL_RETRY)
+                result = self._try_candidates(safe)
+        if result is None:
+            result = self._try_candidates(suspects)
+        if result is not None:
+            return
         # Um candidato que se ligou a mim ao mesmo tempo fica pendente à espera do HELLO_CONFIRM e faz
         # falhar a minha tentativa a ele: esperar que essa ligação se resolva antes de desistir
         self._wait_for_pending_incoming()
@@ -209,6 +218,26 @@ class OverlayRepair:
             return
         self.logger.warning("reparação: nenhum candidato aceitou, a voltar ao bootstrapper")
         self.on_exhausted()
+
+    def _try_candidates(self, candidates):
+        """HELLO a cada candidato, por ordem. Devolve "ligado", "cancelada" ou None (ninguém aceitou)."""
+        for candidate_id, ip, rtt, _suspect in candidates:
+            if self._no_longer_needed():
+                self._log_cancelled()
+                return "cancelada"
+            self.logger.info(f"reparação: HELLO a {candidate_id} ({ip}), RTT {rtt * 1000:.2f} ms")
+            with self.state.lock:
+                # Voltar a ligar a um vizinho original não é uma aresta nova
+                dynamic = candidate_id not in self.state.static_neighbors
+            if self.neighbors.connect_to(candidate_id, ip, dynamic=dynamic):
+                # Liga-se a um só: depois disto já não está isolado
+                self.logger.info(f"reparação concluída: ligado a {candidate_id}")
+                return "ligado"
+            self.logger.info(f"reparação: {candidate_id} não aceitou, a tentar o seguinte")
+        if self._no_longer_needed():
+            self._log_cancelled()
+            return "cancelada"
+        return None
 
     def _wait_for_pending_incoming(self):
         """Espera (no máximo HELLO_TIMEOUT) que as ligações de entrada pendentes cheguem a "up" ou desistam."""
@@ -231,7 +260,7 @@ class OverlayRepair:
             self.logger.info(f"reparação cancelada: {', '.join(returned)} voltou")
 
     def _rank_candidates(self):
-        """Devolve [(id, ip, rtt)] dos candidatos que respondem, do melhor para o pior.
+        """Devolve [(id, ip, rtt, suspeito)] dos candidatos que respondem, do melhor para o pior.
 
         Os candidatos suspeitos (grau <= 1, indicados só por vizinhos que já morreram) ficam no fim,
         ordenados pelo RTT entre si: só são usados se nenhum outro aceitar.
@@ -256,7 +285,7 @@ class OverlayRepair:
                 self.logger.info(f"reparação: {candidate_id} fica para o fim (grau <= 1, indicado só por "
                                  f"vizinhos que morreram: ligar-se a ele podia formar uma ilha)")
             ranked.append((suspect, rtt, candidate_id, ip))
-        return [(candidate_id, ip, rtt) for suspect, rtt, candidate_id, ip in sorted(ranked)]
+        return [(candidate_id, ip, rtt, suspect) for suspect, rtt, candidate_id, ip in sorted(ranked)]
 
     def _measure_all(self, ips):
         """Mede o RTT a todos os candidatos ao mesmo tempo ({id: ip} -> {id: rtt ou None}).
