@@ -19,7 +19,8 @@ várias interfaces e o mesmo nó pareceria vários.
 == Construção e manutenção do overlay <sec:overlay>
 
 Seguimos a estratégia com controlador. O _bootstrapper_ lê um ficheiro de configuração, escrito à mão,
-que dá a cada nó o seu IP e 2 a 3 vizinhos. Um nó arranca com `ott <ID> <ip_bootstrapper>`, regista-se e
+que dá a cada nó o seu IP e os seus vizinhos (na topologia dos testes, de 1 a 4, como na figura do
+enunciado). Um nó arranca com `ott <ID> <ip_bootstrapper>`, regista-se e
 recebe a lista de vizinhos e o transporte de controlo a usar; daí em diante liga-se diretamente aos
 vizinhos e nunca mais fala com o _bootstrapper_, que não calcula rotas nem deteta falhas. Os nós arrancam
 por qualquer ordem: um vizinho do ficheiro que ainda não existe é tentado de novo a cada 5 s.
@@ -71,10 +72,12 @@ ligação ainda sem amostras custa 50 ms, para não ser preferida antes de ser c
 (_epoch_, _seq_) e, por _stream_, o custo, o estado e o `via` (o vizinho de quem o emissor recebe o
 fluxo). O _seq_ cresce a cada anúncio e o _epoch_ é o arranque do servidor, para um servidor reiniciado
 não ver os anúncios descartados como antigos. Ao receber um anúncio do vizinho $V$, o nó soma-lhe o custo
-da ligação e guarda-o numa tabela de candidatos. Um anúncio mais recente é sempre aceite, mesmo com custo
-pior, para as rotas se adaptarem quando uma ligação piora; uma cópia do mesmo só é aceite se tiver custo
-estritamente menor (_best cost wins_). Só então o nó reenvia o seu anúncio aos outros vizinhos, com o custo
-do caminho que realmente usa. Preferimos _best cost wins_ a _first copy wins_, que aproxima só o caminho
+da ligação e guarda-o na tabela de candidatos, mesmo que seja pior do que o atual: cada vizinho fica com
+o seu último anúncio, e as alternativas estão prontas quando a melhor falhar. Um anúncio de uma ronda mais
+antiga é ignorado; um de uma ronda mais recente substitui o anterior mesmo com custo pior, para as rotas se
+adaptarem quando uma ligação piora. A Origem é o candidato de menor custo (_best cost wins_), e o nó só
+reenvia o seu anúncio aos outros vizinhos quando este muda (ronda nova, ou custo, saltos ou Origem da sua
+rota), com o custo do caminho que realmente usa. Preferimos _best cost wins_ a _first copy wins_, que aproxima só o caminho
 mais rápido e não serve para métricas como a perda. Candidatos sem atualização durante 6 s expiram.
 
 *Rotas e ativação.* Por fluxo, o nó escolhe como Origem o candidato de menor custo e guarda uma entrada

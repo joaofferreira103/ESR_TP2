@@ -245,10 +245,10 @@ class OverlayRepair:
                     candidates[i] = (c["ip"], suspect)
         self.logger.info(f"reparação: {len(candidates)} candidatos a medir "
                          f"({', '.join(sorted(candidates)) or 'nenhum'})")
+        rtts = self._measure_all({candidate_id: ip for candidate_id, (ip, _) in candidates.items()})
         ranked = []
         for candidate_id, (ip, suspect) in candidates.items():
-            rtt = self.measure(ip, config.REPAIR_PROBES, config.REPAIR_TIMEOUT, node_id=self.state.node_id,
-                               bind_ip=self.bind_ip, port=self.probe_port)
+            rtt = rtts.get(candidate_id)
             if rtt is None:
                 self.logger.info(f"reparação: {candidate_id} não respondeu aos probes")
                 continue
@@ -257,6 +257,31 @@ class OverlayRepair:
                                  f"vizinhos que morreram: ligar-se a ele podia formar uma ilha)")
             ranked.append((suspect, rtt, candidate_id, ip))
         return [(candidate_id, ip, rtt) for suspect, rtt, candidate_id, ip in sorted(ranked)]
+
+    def _measure_all(self, ips):
+        """Mede o RTT a todos os candidatos ao mesmo tempo ({id: ip} -> {id: rtt ou None}).
+
+        Em paralelo, uma thread por candidato: a espera total é no máximo um REPAIR_TIMEOUT, e não um
+        por candidato. Por isso o REPAIR_TIMEOUT pode ser largo (tolera candidatos com RTT alto) sem
+        atrasar a reparação: quem responde já não faz esperar (measure_rtt volta com as respostas todas).
+        """
+        rtts = {}
+
+        def measure_one(candidate_id, ip):
+            rtt = self.measure(ip, config.REPAIR_PROBES, config.REPAIR_TIMEOUT, node_id=self.state.node_id,
+                               bind_ip=self.bind_ip, port=self.probe_port)
+            with lock:
+                rtts[candidate_id] = rtt
+
+        lock = threading.Lock()
+        threads = [threading.Thread(target=measure_one, args=(candidate_id, ip), name=f"medir {candidate_id}",
+                                    daemon=True)
+                   for candidate_id, ip in ips.items()]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+        return rtts
 
     def _no_longer_needed(self):
         """Entretanto voltou um vizinho (ex.: um original que religou), ou o nó está a terminar."""

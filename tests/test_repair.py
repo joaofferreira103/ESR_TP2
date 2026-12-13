@@ -100,6 +100,22 @@ class RepairDecisionTest(unittest.TestCase):
         repair.repair()
         self.assertEqual(self.exhausted, [True])
 
+    def test_candidates_are_measured_in_parallel(self):
+        """Candidatos lentos (RTT alto ou mortos) medem-se ao mesmo tempo: a espera total é a do mais
+        lento, e não a soma (com REPAIR_TIMEOUT largo, medir um a um atrasava muito a reparação)."""
+        repair = self.make_repair({"O2": 0.030, "O3": 0.010, "O4": 0.020}, accepts={"O3"})
+        measured = repair.measure
+
+        def slow_measure(ip, *args, **kwargs):
+            time.sleep(0.3)
+            return measured(ip, *args, **kwargs)
+
+        repair.measure = slow_measure
+        start = time.monotonic()
+        repair.repair()
+        self.assertLess(time.monotonic() - start, 0.6)      # 3 × 0,3 s se fossem medidos um a um
+        self.assertEqual(self.neighbors.attempts, ["O3"])
+
     def test_stops_if_a_neighbor_came_back(self):
         repair = self.make_repair({"O2": 0.010, "O3": 0.020}, accepts=set())
         returned = Neighbor("O7", "10.0.0.7")
