@@ -117,7 +117,7 @@ Além disso:
 
 **Reparação**, quando um nó que tinha vizinhos fica com 0:
 
-1. Mede o RTT a cada candidato, com 3 probes (`REPAIR_PROBES`) e no máximo 0,5 s cada (`REPAIR_TIMEOUT`).
+1. Mede o RTT a todos os candidatos ao mesmo tempo, com 3 probes cada (`REPAIR_PROBES`), esperando no máximo 2 s (`REPAIR_TIMEOUT`; antes eram 0,5 s por candidato, medidos um a um, e um candidato com RTT acima de 0,5 s era dado como morto).
 2. Ordena os que responderam e envia HELLO ao melhor.
 3. Se for rejeitado (`HELLO_REJECT`), tenta o seguinte.
 4. Liga-se a um só, porque depois disso já não está isolado.
@@ -145,7 +145,7 @@ sequenceDiagram
     Note over O5: 0 vizinhos: nó isolado
 
     O5->>O2: 3 × PROBE
-    Note over O5: Sem resposta em 0,5 s: O2 está morto
+    Note over O5: Sem resposta em 2 s: O2 está morto
     O5->>O4: 3 × PROBE
     O4-->>O5: 3 × PROBE_REPLY
     Note over O5: Candidato com melhor RTT: O4
@@ -207,7 +207,7 @@ Os valores são iniciais e **ainda não foram afinados com testes**. A justifica
 | `GOSSIP_INTERVAL` | 5 s | A vizinhança muda pouco, e as mudanças de vizinhos locais já são enviadas de imediato |
 | `CANDIDATE_EXPIRY` | 60 s | 12 períodos de gossip: sobrevive à morte de quem os indicou sem guardar nós mortos para sempre |
 | `REPAIR_PROBES` | 3 | Alguns probes chegam para ordenar candidatos |
-| `REPAIR_TIMEOUT` | 0,5 s | Cada candidato morto atrasa a reparação neste tempo |
+| `REPAIR_TIMEOUT` | 2 s | Candidatos medidos em paralelo: só um candidato morto faz esperar, e uma só vez, este tempo; tolera RTT até 2 s |
 | `REPAIR_RETRY_INTERVAL` | 5 s | O mesmo ritmo das novas tentativas aos vizinhos originais |
 | `X_MAX` | 4 | Acima disso o controlo cresce sem ganho relevante numa rede de cerca de 10 nós |
 

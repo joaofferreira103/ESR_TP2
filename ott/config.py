@@ -76,7 +76,8 @@ PAIR_RTTVAR_FACTOR = 2           # mediana das dispersões < PAIR_RTTVAR_FACTOR 
 GOSSIP_INTERVAL = 5.0            # s: período de envio da NEIGHBOR_LIST a cada vizinho
 CANDIDATE_EXPIRY = 60.0          # s: candidato (vizinho de um vizinho) sem atualização durante este tempo é removido
 REPAIR_PROBES = 3                # probes: nº de probes usados para medir o RTT a cada candidato
-REPAIR_TIMEOUT = 0.5             # s: espera máxima pelas respostas de cada candidato
+REPAIR_TIMEOUT = 2.0             # s: espera máxima pelas respostas dos candidatos (medidos em paralelo;
+                                 #    tolera candidatos com RTT até 2 s)
 REPAIR_RETRY_INTERVAL = 5.0       # s: intervalo entre tentativas de reparação enquanto o nó estiver isolado
 
 # --- Encaminhamento ---

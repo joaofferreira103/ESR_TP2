@@ -38,6 +38,7 @@ class Network:
         self.rng = random.Random(seed)
         self.lock = threading.Lock()
         self.drop = None        # drop(channel, kind, seq) -> True para perder sempre esse segmento
+        self.delay = None       # delay(channel) -> atraso em s de todos os segmentos desse canal (latência)
         self.original = udp.UdpChannel._transmit
         network = self
 
@@ -51,9 +52,10 @@ class Network:
                 delayed = network.rng.random() < network.reorder
             if lost:
                 return True
+            latency = network.delay(channel) if network.delay is not None else 0
             for _ in range(copies):
-                if delayed:
-                    threading.Timer(0.03, network.original, args=(channel, data)).start()
+                if delayed or latency:
+                    threading.Timer(latency or 0.03, network.original, args=(channel, data)).start()
                 else:
                     network.original(channel, data)
             return True
@@ -177,6 +179,21 @@ class UdpChannelTest(unittest.TestCase):
             time.sleep(0.3)     # repetições atrasadas que ainda estejam a chegar não podem ser entregues
         self.assertEqual(self.b.messages(), list(range(300)))
         self.assertEqual(self.a.messages(), list(range(300)))
+        self.assertEqual(self.a.closes() + self.b.closes(), [])
+
+    def test_rto_learns_rtt_larger_than_rto(self):
+        """A latência sobe depois do arranque para mais do que o RTO aprendido. Sem guardar o RTO
+        duplicado (RFC 6298), todas as mensagens eram retransmitidas, nenhuma dava medição (Karn) e o
+        SRTT ficava no valor antigo para sempre. Com ele, as mensagens seguintes já medem o RTT novo."""
+        with mock.patch.object(config, "UDP_RTO_MIN", 0.02), Network() as network:
+            self.listen()
+            a, b = self.connect()
+            network.delay = lambda channel: 0.1 if channel is b else 0      # os ACK de b chegam 100 ms depois
+            for i in range(15):
+                a.send(self.msg(i))
+                self.assertTrue(a.flush(WAIT))
+            self.assertGreater(a._srtt, 0.04)
+            self.assertGreater(a._rto, 0.1)
         self.assertEqual(self.a.closes() + self.b.closes(), [])
 
     def test_flush_waits_for_ack(self):

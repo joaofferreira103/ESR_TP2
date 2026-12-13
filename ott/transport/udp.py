@@ -18,7 +18,8 @@ só recebe HELLO.
 
 Fiabilidade:
 - Envio: janela deslizante de UDP_WINDOW números de sequência a partir da mais antiga sem ACK; cada mensagem é retransmitida quando o seu RTO expira
-  (RTO calculado com SRTT/RTTVAR, como no TCP, e duplicado a cada retransmissão). Ao fim de
+  (RTO calculado com SRTT/RTTVAR, como no TCP, e duplicado a cada retransmissão; o valor duplicado
+  fica para as mensagens seguintes até haver uma medição válida, RFC 6298). Ao fim de
   UDP_MAX_RETRIES retransmissões sem ACK, o canal é dado como falhado.
 - Receção: cada DATA é confirmado com um ACK (seletivo + cumulativo). As mensagens fora de ordem
   ficam guardadas até chegarem as que faltam; as repetidas são descartadas (mas confirmadas de novo).
@@ -282,15 +283,22 @@ class UdpChannel(ControlChannel):
                     segment = encode_segment(DATA, self.conn_id, seq, self._expected - 1, payload)
                     self._in_flight[seq] = _InFlight(segment, now, self._rto)
                     to_send.append(segment)
-                # Retransmissões
+                # Retransmissões. RFC 6298 (5.5): o RTO duplicado fica para as mensagens seguintes até
+                # haver uma medição válida. Sem isto, com um RTT maior do que o RTO, todas as mensagens
+                # eram retransmitidas, nenhuma dava medição (Karn) e o RTO nunca subia
+                backed_off = False
                 for seq, item in self._in_flight.items():
                     if item.deadline > now:
                         continue
                     if item.retries >= config.UDP_MAX_RETRIES:
                         to_send = None
                         break
+                    if not backed_off:
+                        # Uma vez por volta: várias mensagens expiradas juntas são o mesmo sinal
+                        self._rto = min(self._rto * 2, config.UDP_RTO_MAX)
+                        backed_off = True
                     item.retries += 1
-                    item.deadline = now + min(self._rto * 2 ** item.retries, config.UDP_RTO_MAX)
+                    item.deadline = now + self._rto
                     to_send.append(item.data)
                 if to_send is not None:
                     if not to_send and now - self._last_tx >= config.UDP_KEEPALIVE_INTERVAL:
