@@ -20,7 +20,7 @@ número de sequência e ACK cumulativo, 32 bits cada.
 
 #figure(
   table(
-    columns: (auto, 1fr),
+    columns: (3.3cm, 1fr),
     align: left,
     table.hline(),
     table.header([*Mensagem*], [*Campos e função*]),
@@ -28,14 +28,13 @@ número de sequência e ACK cumulativo, 32 bits cada.
     [`REGISTER`], [Registo no _bootstrapper_, repetido a cada 0,5 s até haver resposta.],
     [`NEIGHBORS`], [`neighbors, transport`: vizinhos `{id, ip}` e transporte a usar (ou `ERROR`).],
     [`HELLO`], [`dynamic?`: pedido de ligação; `dynamic` marca uma aresta de reparação.],
-    [`HELLO_ACK`, `HELLO_REJECT`], [Aceitação, ou recusa (`reason`): cheio ou ligação repetida.],
+    [`HELLO_ACK`/`_REJECT`], [Aceitação, ou recusa (`reason`): cheio ou ligação repetida.],
     [`HELLO_CONFIRM`, `LEAVE`], [Terceiro passo do _handshake_; saída do nó ou fecho de uma aresta dinâmica.],
     [`NEIGHBOR_LIST`], [`neighbors`: vizinhos do emissor `{id, ip, degree}`, a cada 5 s e quando mudam.],
     [`ANNOUNCE`], [`server, epoch, seq, streams`: anúncio; por _stream_ `{cost, hops, active, via}`.],
     [`ACTIVATE`, `DEACTIVATE`], [`flow`: pedir ou renovar um fluxo à Origem (um salto); largá-lo.],
     [`PING`], [`server, flow, ping_id, ttl, path`: teste de percursos pelos Destinos.],
-    [`PROBE`, `PROBE_REPLY`], [`seq, ts`: RTT, perda e sinal de vida.],
-    [`PROBE_PAIR`], [`pair_id, idx, pad`: dois seguidos (1200 bytes) para o _packet pair_.],
+    [`PROBE`, `_REPLY`, `_PAIR`], [`seq, ts`: RTT, perda e sinal de vida; o par (1200 bytes), para o _packet pair_.],
     table.hline(),
   ),
   caption: [Mensagens de controlo.],
@@ -69,7 +68,7 @@ cada 2 s. O PING (Etapa 3 do enunciado) é gerado pelo servidor, segue os Destin
 registado no _log_ de cada nó e acumula o caminho, por exemplo `O1 > O3 > O5 > O9`.
 
 #figure(
-  image("../imagens/sequencia.svg", width: 100%),
+  image("../imagens/sequencia.svg", width: 68%),
   caption: [Interações: (a) arranque de um nó, (b) anúncio, (c) ativação de um fluxo, (d) dados (a
   tracejado) e renovação.],
 ) <fig:sequencia>
@@ -80,8 +79,9 @@ Perder um pacote de vídeo perde um quadro; perder uma mensagem de controlo pode
 errado (um `ACTIVATE` perdido deixa um cliente sem vídeo). O canal de controlo garante por isso entrega,
 ordem e ausência de duplicados. Cada `DATA` tem um número de sequência por canal e sentido e é confirmado
 com um ACK seletivo, que leva também o cumulativo. Sem ACK, a mensagem é retransmitida quando expira o
-RTO, calculado como no TCP @rfc6298 ($"SRTT" + 4 dot "RTTVAR"$, entre 0,1 e 2 s, duplicado a cada
-retransmissão, medido só em mensagens não retransmitidas). A janela é de 32 mensagens; o recetor guarda
+RTO, calculado como no TCP @rfc6298 ($"SRTT" + 4 dot "RTTVAR"$, entre 0,1 e 2 s, medido só em mensagens
+não retransmitidas e duplicado a cada retransmissão; o valor duplicado fica até haver uma medição válida,
+senão, com um RTT acima do RTO, todas as mensagens eram retransmitidas e o RTO nunca subia). A janela é de 32 mensagens; o recetor guarda
 as que chegam fora de ordem e entrega-as por ordem. Como no TCP, cada canal tem o seu _socket_: o `HELLO`
 chega à porta 5000 e o vizinho responde de um _socket_ novo, "ligado" a quem iniciou, e um identificador
 de canal aleatório descarta restos de canais antigos. `CLOSE` equivale ao FIN, e ao fim de 8

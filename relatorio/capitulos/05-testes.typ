@@ -14,55 +14,37 @@ resultados retirados dos _logs_, dos comandos dos nós e do visualizador. Cada f
 antes da seguinte; cada erro encontrado foi registado (condição, observação, causa, correção) e testado
 de novo depois de corrigido.
 
-#todo[cenários 1 e 2 do enunciado (4 e 6 nós), com `core_cenario1.json` e `core_cenario2.json`:
-árvore e vídeo.]
-
 == Construção e manutenção do overlay <sec:res-overlay>
 
 Os 10 nós registaram-se em cerca de 1 s, por qualquer ordem, e a rede ficou estável durante 10 minutos.
-As métricas seguem o configurado (@tab:overlay); o CORE aplica atraso e perda nos dois sentidos, por isso
-20 ms dão cerca de 41 ms de RTT e 10 % de perda dão cerca de 19 % nos _probes_. Sem limite de largura de
-banda, a capacidade medida reflete só o ritmo da VM e não tem significado.
+As métricas seguem o configurado; o CORE aplica atraso e perda nos dois sentidos, por isso 20 ms deram
+um SRTT de 41 ms (custo de 1,6 para 22 ms em menos de 10 s), 10 % de perda deram cerca de 19 % nos
+_probes_, e um limite de 1 Mbps deu 1,0 Mbit/s de capacidade ao fim de 25 s. Uma saída foi detetada em
+2 a 3 ms (`LEAVE`), um _crash_ em cerca de 15 ms (ICMP) e uma falha silenciosa em 3 s; um nó isolado
+criou uma aresta dinâmica em cerca de 6 ms, fechada quando o vizinho original voltou; e uma pausa de 5 s
+da VM não derrubou nenhuma ligação.
 
-#figure(
-  table(
-    columns: (auto, 1fr),
-    align: left,
-    table.hline(),
-    table.header([*Teste*], [*Resultado*]),
-    table.hline(stroke: 0.5pt),
-    [Atraso de 20 ms], [SRTT de 0,5 para 41 ms; custo de 1,6 para 22 ms em menos de 10 s.],
-    [Perda de 10 %], [Cerca de 19 % nos _probes_, estável depois da correção do erro 6.],
-    [Limite de 1 Mbps], [Capacidade de 1,0 Mbit/s ao fim de 25 s; custo cerca de 20 ms mais alto.],
-    [Saída / _crash_], [Detetados em 2 a 3 ms (`LEAVE`) e em cerca de 15 ms (ICMP).],
-    [Falha silenciosa], [Detetada em cerca de 3 s.],
-    [Nó isolado], [Aresta dinâmica em cerca de 6 ms, fechada quando o vizinho original volta.],
-    [VM parada 5 s], [Todos os nós detetam a pausa local; nenhuma ligação perdida.],
-    table.hline(),
-  ),
-  caption: [Testes da _overlay_ e das métricas.],
-) <tab:overlay>
-
-Os testes revelaram nove problemas, todos corrigidos e testados de novo (@tab:erros). Quase todos só
+Os testes revelaram dez problemas, todos corrigidos e testados de novo (@tab:erros). Quase todos só
 aparecem com a temporização real do emulador: tempestades de ligações quando um nó parado volta, pausas
 da VM, _jitter_ confundido com a dispersão do _packet pair_.
 
 #figure(
   table(
-    columns: (auto, 1fr, 1fr),
+    columns: (0.4cm, 1.1fr, 1fr),
     align: left,
     table.hline(),
     table.header([], [*Problema*], [*Correção*]),
     table.hline(stroke: 0.5pt),
-    [1], [A reparação liga dois nós isolados (ilha).], [Grau no _gossip_; candidatos de grau 1 no fim.],
-    [2], [Nó parado que volta aceita ligações abandonadas.], [_Handshake_ em 3 passos, fila limitada.],
-    [3], [Arestas dinâmicas ocupam as vagas do ficheiro.], [Cedem o lugar aos vizinhos do ficheiro.],
+    [1], [Reparação liga dois nós isolados (ilha).], [Grau no _gossip_; grau 1 no fim.],
+    [2], [Nó parado que volta aceita ligações velhas.], [_Handshake_ em 3 passos, fila limitada.],
+    [3], [Arestas dinâmicas ocupam vagas do ficheiro.], [Cedem o lugar aos vizinhos do ficheiro.],
     [4], [Reparação falsa durante o erro 2.], [Corrigido com o 2; deteção da pausa local.],
-    [5], [_Packet pair_ com _jitter_ dá capacidades falsas.], [Desconhecida se a dispersão for menor que 2 RTTVAR.],
-    [6], [Perda estimada oscila entre 6 e 22 %.], [Contar só _probes_ enviados há mais de 1 s.],
-    [7], [Pausa da VM: ligação de 0,5 ms a custar 91 ms.], [Termo do _jitter_ limitado a 20 ms.],
+    [5], [_Packet pair_ com _jitter_: capacidades falsas.], [Desconhecida se dispersão < 2 RTTVAR.],
+    [6], [Perda estimada oscila entre 6 e 22 %.], [Só _probes_ enviados há mais de 1 s.],
+    [7], [Pausa da VM: ligação de 0,5 ms custa 91 ms.], [Termo do _jitter_ limitado a 20 ms.],
     [8], [Ilha de até 5 s ao fechar arestas dinâmicas.], [Religar logo aos vizinhos do ficheiro.],
-    [9], [Ligação congestionada dada como morta.], [Dados e controlo contam como sinal de vida.],
+    [9], [Ligação congestionada dada como morta.], [Dados e controlo são sinal de vida.],
+    [10], [Ilha de dois clientes sem o seu vizinho.], [Tentar de novo os candidatos cheios.],
     table.hline(),
   ),
   caption: [Problemas encontrados nos testes e correções.],
@@ -76,8 +58,9 @@ sem interrupções em sessões de vários minutos (até 4552 quadros). Com o O7 
 árvore partilha o ramo até ao O6, que recebeu 11751 quadros e reenviou 22773: cada quadro chega uma vez
 e sai duas.
 
-#todo[S5 (sem clientes não há tráfego), S8 (servidor reiniciado), S9 (perda de 5 %: perda de quadros com
-a fragmentação IP) e S10 (atraso e _jitter_): valores por registar.]
+Com três clientes na mesma _stream_, cada `parar` podou o ramo só até ao primeiro nó com outros
+Destinos (sem o O10, a poda parou no O5, que servia o O9); depois do último, o O1 deixou de gerar
+quadros em 2 ms e as rotas ficaram inativas.
 
 == Mudanças de rota e falhas <sec:res-failover>
 
@@ -86,7 +69,7 @@ de Origem (@tab:failover).
 
 #figure(
   table(
-    columns: (auto, auto, 1fr),
+    columns: (2.3cm, 1.9cm, 1fr),
     align: left,
     table.hline(),
     table.header([*Teste*], [*Origem*], [*Efeito no O9*]),
@@ -104,6 +87,13 @@ O _make-before-break_ troca de Origem sem perder quadros: durante cerca de 20 ms
 descarta os repetidos. Num _crash_, o ICMP e o _failover_ pela tabela de candidatos fazem a troca caber
 no _buffer_. A falha silenciosa é o pior caso: a interrupção dura a deteção (3 s) menos o _buffer_.
 
+Quando cai o O6, o O7 e o O10, que só o têm a ele, ficam isolados. Na primeira execução, o O4 e o O5,
+ainda sem terem detetado a falha, recusaram o O7 por estarem cheios, e o O7 ligou-se ao O10: uma ilha
+sem rotas, 45 s sem vídeo (erro 10). Com a correção, o O10 ligou-se ao O5 em 6 ms e o O7 ao O4 em 30 ms, com
+interrupções de 0 a 250 ms (_crash_), 20 a 129 ms (`LEAVE`) e 3 s (_freeze_, em que o O7 só foi aceite
+na nova tentativa, 0,5 s depois). Quando o O6 voltou, as arestas dinâmicas fecharam e a topologia voltou
+à do ficheiro em 40 ms.
+
 == Largura de banda <sec:res-largura>
 
 Com a aresta O3–O5 limitada a 1 Mbps, o caminho pelo O3 é o mais curto em saltos e em latência mas não
@@ -113,31 +103,43 @@ latência, a rota foi pelo O3: a fila encheu, o atraso subiu, a rota fugiu para 
 a rota voltou, em oscilação, com 3 % de perda e 4 interrupções. Os quadros presos na fila chegavam em
 rajada e o _buffer_ do cliente chegou a 41 quadros (2 s de atraso), o que motivou o limite de 10.
 
-Com o O4 congelado, a ligação de 1 Mbps ficou o único caminho. As respostas aos _probes_ ficaram presas
-na fila atrás do vídeo (SRTT de 3 ms para 2 s) e o O3 e o O5 deram-se como mortos um ao outro, em ciclo
-(erro 9: 34 interrupções). Contar os dados e o controlo como sinal de vida manteve a ligação durante a
-congestão, mas o vídeo continuou degradado e o canal de controlo acabou por falhar, porque a fila do
-emulador chega a cerca de 10 s de atraso. Sem nenhum caminho com capacidade, nenhuma rota resolve.
+Com o O4 congelado, a ligação de 1 Mbps ficou o único caminho: os _probes_ ficaram presos na fila atrás
+do vídeo e o O3 e o O5 deram-se como mortos um ao outro, em ciclo (erro 9). Sem nenhum caminho com
+capacidade, nenhuma rota resolve.
 
-#todo[teste B2 (medição passiva com tráfego cruzado numa ligação de 10 Mbps): tempo até à deteção da
-saturação, largura de banda disponível medida e troca de rota.]
+Para a medição passiva, limitámos a 10 Mbps os dois caminhos do O5 e enviámos 9,5 Mbit/s de tráfego
+cruzado na ligação O3–O5, por onde o O9 recebia o vídeo. O _packet pair_ continuava a medir 10 Mbit/s;
+em cerca de 3 s o O5 deu a ligação como saturada (68 % dos quadros, 1,0 Mbit/s disponível, custo de 4
+para 39,5 ms) e 0,6 s depois trocou para o O4 com _make-before-break_. O O9 teve uma interrupção de
+100 ms e nenhuma perda. A penalização expirou ao fim de 30 s com o tráfego ainda a correr, e a rota
+voltou ao O3 e saiu de novo 6 s depois, pelo atraso dos _probes_ na fila.
 
 == Apreciação crítica <sec:critica>
 
 A solução cumpre os requisitos do enunciado: a _overlay_ forma-se a partir do _bootstrapper_ e mantém-se
 distribuída com a entrada e saída de nós; as rotas usam métricas medidas e adaptam-se às condições da
 rede; cada fluxo passa no máximo uma vez em cada ligação; dois servidores com duas _streams_ servem vários
-clientes ao mesmo tempo; não há tráfego sem clientes; e as mudanças de rota e os _crashes_ não
-interrompem o vídeo. As principais limitações são:
+clientes ao mesmo tempo; não há tráfego sem clientes; e as mudanças de rota e os _crashes_ de nós com
+alternativa não interrompem o vídeo. Testámos só a topologia do cenário 3, que contém os casos dos
+cenários 1 e 2. As principais limitações, e porque ficaram, são:
 
-- *falhas silenciosas* custam até 3 s de vídeo; detetá-las mais cedo daria falsos positivos com perda;
-- *sem admissão de fluxos:* a saturação só é vista depois de o fluxo passar pela ligação, e um fluxo é
-  ativado mesmo num caminho sem capacidade;
-- *fragmentação IP:* um quadro de 9 KB ocupa vários fragmentos, e perder um perde o quadro inteiro;
-- *relógios independentes:* um atraso no servidor pode esvaziar o _buffer_ sem nenhuma falha na rede;
-- *partições:* um nó separado do servidor só o esquece ao fim de 6 s.
+- *falhas silenciosas* custam 3 s de vídeo: detetá-las mais cedo daria falsos positivos com perda;
+- *tempos fixos* (anúncios, expirações, histerese), escolhidos para o CORE: na VM carregada, o ruído
+  passou os 2 ms da histerese e, no B2, a rota ativa trocou 15 vezes em 4 min (2 interrupções de
+  150 ms); subir a histerese resolveria, mas não a mudámos depois dos testes;
+- *otimização da árvore* adiada por indicação do docente: cada nó escolhe o melhor caminho mesmo com um
+  ramo ativo ao lado (no P1, o O6 abriu um segundo caminho desde o O1 com o O5 já a receber o fluxo);
+- *sem admissão de fluxos:* a saturação só é vista depois de o fluxo passar pela ligação;
+- *perda medida em ida e volta:* medir só o sentido dos dados exigia que o recetor contasse os
+  _probes_ do vizinho;
+- *servidor reiniciado* reconhecido por um salto de mais de 100 no _seq_; levar o _epoch_ (que o anúncio
+  já tem) no cabeçalho dos dados seria exato, mas mudava o formato dos dados já testado;
+- *regresso ao _bootstrapper_* de um nó sem candidatos: pouco útil, porque devolve os vizinhos do
+  ficheiro, que o nó já tenta; ficou como último recurso;
+- *controlo UDP sem controlo de congestionamento:* o tráfego de controlo é pequeno e a janela de 32
+  mensagens limita-o, mas numa ligação congestionada as retransmissões somam-se à fila;
+- *fragmentação IP* (um quadro de 9 KB perde-se com um fragmento) e *relógios independentes* do servidor e
+  do cliente (um atraso do servidor esvazia o _buffer_ sem falha na rede).
 
-O controlo em UDP fiável deu-nos a deteção de _crashes_ em milissegundos e um único transporte, à custa
-de cerca de 600 linhas. A decisão que mais ajudou foi separar as regras, testadas sem rede, dos serviços
-que as ligam à rede: os problemas encontrados no CORE foram reproduzidos em testes unitários antes de
-serem corrigidos.
+A decisão que mais ajudou foi separar as regras, testadas sem rede, dos serviços que as ligam à rede:
+os problemas encontrados no CORE foram reproduzidos em testes unitários antes de serem corrigidos.
