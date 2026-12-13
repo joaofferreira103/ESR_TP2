@@ -129,7 +129,8 @@ Voltar a pôr Delay = 0 no fim.
 | P1 passo 1 (poda parcial) | | | |
 | P1 passo 2 (poda de ramo) | | | |
 | P1 passo 3 (sem clientes) | | | |
-| P1 crash / freeze do cliente | | | |
+| P1 crash / freeze do cliente | 2026-12-13 | OK | logs_testes/P1. crash O7 (14:14:32): o O6 perde o O7 por ICMP e tira-o dos Destinos logo (na leitura de `rotas` seguinte já só tem [O10]); "reenviados" do O6 passam de +400 para +200 por 10 s (1 cópia por quadro); O9 e O10 sem perdas nem interrupções. freeze O7 (14:16:51): deteção pelos probes em cerca de 3 s, mesmo efeito. Ao voltar, o O7 liga-se ao O6 e o fluxo é reativado sozinho. Nota: a saída do Destino por queda do vizinho não fica no log (só aparece "Destino X saiu (DEACTIVATE)") |
+| P1 make-before-break (espontâneo) | 2026-12-13 | OK | Trocas de Origem com o fluxo ativo (O6: O4↔O5; O3: O1↔O2): DEACTIVATE à antiga 25 a 45 ms depois do ACTIVATE à nova, quando chega o 1.º pacote por ela; poda da Origem antiga até ao O1; 0 perdas nos clientes. O buffer do O9 passou de 4 para 3 quadros na troca do O3 (14:15:19) e ficou em 3: sem congelados nem interrupções |
 | P2 crash O6 | | interrupção O7: / O10: | |
 | P2 volta do O6 | | | |
 | P2 sair O6 | | | |
