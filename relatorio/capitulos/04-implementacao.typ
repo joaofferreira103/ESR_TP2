@@ -40,8 +40,7 @@ _browser_ a _overlay_, as árvores, as métricas e o _buffer_ de cada cliente em
 ficheiro JSON que cada nó escreve localmente a cada segundo, sem tráfego na rede.
 
 #figure(
-  todo[captura do visualizador com a árvore de um fluxo e o gráfico do _buffer_ de um cliente
-  (`imagens/visualizador.png`).],
-  kind: image,
-  caption: [Visualizador do estado da rede.],
+  image("../imagens/visualizador.png", width: 92%),
+  caption: [Visualizador depois do _crash_ do O3: árvore de `O1/filmeA` (setas azuis) por O2 e O4 até
+  aos três clientes, e o _buffer_ do O7 nos últimos 60 s, sempre a reproduzir.],
 ) <fig:visualizador>
