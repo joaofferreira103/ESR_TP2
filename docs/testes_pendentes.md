@@ -97,19 +97,19 @@ Objetivo: confirmar a correção do RTO (`ott/transport/udp.py`, RFC 6298). Com 
 
 Não há contador de retransmissões, por isso conta-se no fio. Os segmentos DATA do controlo levam JSON e têm mais de 100 bytes; ACK e KEEPALIVE têm 42. Os dados (5001) e os probes (5002) ficam de fora.
 
-Topologia `topologias/topologia_ott.xml`, link **n5–n9** (O5–O3, rede 10.0.9.0/24).
+Topologia `topologias/topologia_ott.xml`, link **n5–n9** (O5–O3). O controlo entre os dois usa os IPs do overlay (O3 10.0.15.1, O5 10.0.23.1), que passam por esse link (`traceroute -n 10.0.15.1` no n5: primeiro salto 10.0.9.2).
 
 Passo 1, referência sem atraso:
 
     c start
     # esperar 20 s
     # no terminal do n5 (O5), contar os segmentos DATA do controlo durante 60 s:
-    timeout 60 tcpdump -i any -n -q 'udp and net 10.0.9.0/24 and not port 5001 and not port 5002 and greater 100' 2>/dev/null | wc -l
+    timeout 60 tcpdump -l -i any -n -q 'udp and host 10.0.15.1 and host 10.0.23.1 and not port 5001 and not port 5002 and greater 100' > /tmp/p3.txt 2>/dev/null; wc -l < /tmp/p3.txt
 
 Passo 2, com **Delay = 700 ms** no link n5–n9 (RTT de cerca de 1,4 s, o CORE aplica o atraso nos dois sentidos):
 
     # esperar 20 s depois de mudar o atraso
-    timeout 60 tcpdump -i any -n -q 'udp and net 10.0.9.0/24 and not port 5001 and not port 5002 and greater 100' 2>/dev/null | wc -l
+    timeout 60 tcpdump -l -i any -n -q 'udp and host 10.0.15.1 and host 10.0.23.1 and not port 5001 and not port 5002 and greater 100' > /tmp/p3.txt 2>/dev/null; wc -l < /tmp/p3.txt
     c cmd O5 vizinhos
     grep -E "retransmiss|falhado|O3" logs/O5.log | tail
     grep -E "retransmiss|falhado|O5" logs/O3.log | tail
