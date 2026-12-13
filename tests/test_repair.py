@@ -351,8 +351,8 @@ class RepairIntegrationTest(unittest.TestCase):
         # Se falhar, a mensagem mostra o estado e o log de cada nó
         self.assertTrue(wait_until(lambda: [n.id for n in o10.state.up_neighbors()] == ["O6"]),
                         self.diagnose(o10, o4, o6))
-        self.assertTrue(wait_until(lambda: o4.state.get_neighbor("O10") is None))
-        self.assertTrue(wait_until(lambda: logged_in(o4, "O10 saiu")))
+        self.assertTrue(wait_until(lambda: o4.state.get_neighbor("O10") is None), self.diagnose(o10, o4, o6))
+        self.assertTrue(wait_until(lambda: logged_in(o4, "O10 saiu")), self.diagnose(o10, o4, o6))
 
     def test_r6_full_node_reconnects_to_static_as_soon_as_dynamic_edge_leaves(self):
         """Caso do R6 (erro 8), com X_MAX = 2: O4 está cheio com O2 (estático) e O7 (dinâmico,
