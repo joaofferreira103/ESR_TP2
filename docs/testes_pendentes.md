@@ -91,6 +91,36 @@ Repetir com `c cmd O6 sair` (LEAVE) e com `c freeze O6` / `c unfreeze O6` (dete�
 
 Para explicar na defesa: os clientes têm um só vizinho porque a figura do enunciado é assim. Com 1 vizinho não há rota alternativa e a falha desse vizinho isola o cliente; a recuperação depende da autorreparação, por indicação do docente só quando o nó fica isolado. Alternativa: dar 2 vizinhos a cada cliente no ficheiro (ex.: O7–O5), com failover pela tabela de candidatos em milissegundos, à custa de mais probes e de mudar a topologia da figura.
 
+## P3. Controlo em UDP com latência grande (RTO acima do inicial)
+
+Objetivo: confirmar a correção do RTO (`ott/transport/udp.py`, RFC 6298). Com um RTT maior do que o RTO inicial (0,5 s), antes da correção cada mensagem de controlo era retransmitida pelo menos uma vez e o RTO nunca aprendia o RTT. Agora, depois das primeiras retransmissões, o RTO sobe acima do RTT e as mensagens passam a ir uma só vez.
+
+Não há contador de retransmissões, por isso conta-se no fio. Os segmentos DATA do controlo levam JSON e têm mais de 100 bytes; ACK e KEEPALIVE têm 42. Os dados (5001) e os probes (5002) ficam de fora.
+
+Topologia `topologias/topologia_ott.xml`, link **n5–n9** (O5–O3, rede 10.0.9.0/24).
+
+Passo 1, referência sem atraso:
+
+    c start
+    # esperar 20 s
+    # no terminal do n5 (O5), contar os segmentos DATA do controlo durante 60 s:
+    timeout 60 tcpdump -i any -n -q 'udp and net 10.0.9.0/24 and not port 5001 and not port 5002 and greater 100' 2>/dev/null | wc -l
+
+Passo 2, com **Delay = 700 ms** no link n5–n9 (RTT de cerca de 1,4 s, o CORE aplica o atraso nos dois sentidos):
+
+    # esperar 20 s depois de mudar o atraso
+    timeout 60 tcpdump -i any -n -q 'udp and net 10.0.9.0/24 and not port 5001 and not port 5002 and greater 100' 2>/dev/null | wc -l
+    c cmd O5 vizinhos
+    grep -E "retransmiss|falhado|O3" logs/O5.log | tail
+    grep -E "retransmiss|falhado|O5" logs/O3.log | tail
+
+**Esperado:** contagem no passo 2 próxima da do passo 1 (com o erro antigo era cerca do dobro); O3 continua "up" nos vizinhos do O5; nenhum "sem confirmação após 8 retransmissões". Com 700 ms, as rotas devem fugir do link O3–O5 (custo alto), o que também se pode registar.
+
+    c stop
+    cp -r logs logs_testes/rto_latencia
+
+Voltar a pôr Delay = 0 no fim.
+
 ## Resultados
 
 | Teste | Data | Resultado | Notas |
@@ -103,3 +133,5 @@ Para explicar na defesa: os clientes têm um só vizinho porque a figura do enun
 | P2 volta do O6 | | | |
 | P2 sair O6 | | | |
 | P2 freeze O6 | | | |
+| P3 sem atraso | | DATA em 60 s: | |
+| P3 com 700 ms | | DATA em 60 s: | |
