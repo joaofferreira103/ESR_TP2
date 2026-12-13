@@ -102,7 +102,7 @@ Antes de começar, confirmar que o tráfego entre o O5 e o O3 passa mesmo por es
 
 O packet pair mede a **capacidade** de um link, não o que sobra quando outro tráfego o ocupa. A medição passiva vê isso nos links ativos: cada nó conta os quadros que chegam de cada fluxo e, se chegarem menos de 80 % dos 20 por segundo esperados durante 3 s, dá o link como saturado e usa o débito recebido como largura de banda no custo (durante 30 s). Ver `decisoesTP.txt`, "Medição passiva".
 
-Topologia: `topologias/topologia_ott.xml`. No CORE, duplo clique no link **n5–n9** (O3–O5) e pôr **Bandwidth = 10 Mbps** (10000000). Assim o packet pair mede cerca de 10 Mbit/s (+2 ms no custo, a rota não deve mudar por isso), e cabe lá o vídeo (cerca de 1,5 Mbit/s). Confirmar o caminho no terminal do n5 (primeiro salto 10.0.9.2):
+Topologia: `topologias/topologia_ott.xml`. No CORE, duplo clique no link **n5–n9** (O3–O5) e pôr **Bandwidth = 10 Mbps** (10000000). **Nota (2026-12-13):** só com o n5–n9 limitado, o +2 ms tirou a rota do O3 para o O4; pôr também 10 Mbps no link por onde passa o O4–O5 (o primeiro salto de `traceroute -n 10.0.23.1` no n7: 10.0.7.1 = link n4–n5, 10.0.10.1 = link n5–n6) e carregar o link da Origem que aparecer. Assim o packet pair mede cerca de 10 Mbit/s (+2 ms no custo, a rota não deve mudar por isso), e cabe lá o vídeo (cerca de 1,5 Mbit/s). Confirmar o caminho no terminal do n5 (primeiro salto 10.0.9.2):
 
     traceroute -n 10.0.15.1
 
@@ -143,4 +143,4 @@ Enquanto corre:
 | F1 failover (freeze) | O3 → O4 | 56 quadros perdidos (2,8 s), 1 interrupção de 3,2 s | deteção pelos probes (3 s), troca em 3 ms |
 | B1a full | O4 (evita o O3) | 0 % perda, 0 interrupções | capacidade do O3 0,9 a 1,0 Mbit/s, custo cerca de 23 ms (os outros cerca de 2 ms) |
 | B1b latency | O3 → O4 → O3 → O4 | 3 % perda, 4 interrupções (1,8 s no total) | a fila de 1 Mbps faz o atraso subir e a rota foge; quando a fila esvazia volta ao O3 e repete; buffer do cliente cresceu até 41 quadros (2 s de atraso) |
-| B2 passiva (tráfego cruzado) | | | tempo até "saturado", fração dos quadros, disponível, tempo até à troca |
+| B2 passiva (tráfego cruzado) | O3 → O4 (→ O6 → O4) | 0 % perda, 1 interrupção de 100 ms na troca | logs_testes/bw_passiva. 10 Mbps nos links n5–n9 e n4–n5 (só no n5–n9, o +2 ms do packet pair já tirava a rota do O3). "link O3 saturado: chegaram 68 %; disponível 1,00 Mbit/s, custo 39,5 ms" às 15:09:15.4; troca para o O4 0,6 s depois, com make-before-break (DEACTIVATE ao O3 42 ms depois). Expirou aos 30 s (15:09:46) com o tráfego ainda a correr: voltou ao O3 e saiu 6 s depois pelo atraso dos probes (limitação prevista). Depois do tráfego, a rota ativa ainda trocou O3/O4/O6 cerca de 15 vezes em 4 min (custos de 4 a 9 ms a variar mais do que a histerese absoluta de 2 ms na VM carregada), sempre com make-before-break: 2 interrupções de 150 ms, 1 quadro perdido |

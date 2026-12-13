@@ -23,6 +23,7 @@ class _FakeNeighbors:
     def __init__(self, accepts):
         self.accepts = accepts
         self.attempts = []
+        self.full_until = {}    # id -> nº de HELLO recusados ("full") antes de aceitar
 
     def register_handler(self, msg_type, func):
         pass
@@ -35,11 +36,19 @@ class _FakeNeighbors:
 
     def connect_to(self, neighbor_id, ip, dynamic=False):
         self.attempts.append(neighbor_id)
+        if self.attempts.count(neighbor_id) <= self.full_until.get(neighbor_id, 0):
+            return False
         return neighbor_id in self.accepts
 
 
 class RepairDecisionTest(unittest.TestCase):
     """A lógica da reparação, sem rede: RTTs e respostas ao HELLO conhecidos."""
+
+    def setUp(self):
+        # Sem a espera pelos candidatos cheios, salvo nos testes que a exercitam
+        patcher = mock.patch.object(config, "REPAIR_FULL_WAIT", 0)
+        patcher.start()
+        self.addCleanup(patcher.stop)
 
     def make_repair(self, rtts, accepts, degrees=None):
         """degrees: grau de alguns candidatos (os outros ficam com grau desconhecido)."""
@@ -82,6 +91,28 @@ class RepairDecisionTest(unittest.TestCase):
         repair = self.make_repair({"O2": 0.001, "O3": 0.010}, accepts={"O2"}, degrees={"O2": 1, "O3": 3})
         repair.repair()
         self.assertEqual(self.neighbors.attempts, ["O3", "O2"])
+        self.assertEqual(self.exhausted, [])
+
+    def test_full_candidate_retried_before_island(self):
+        """P2 (crash do O6): O4 e O5 recusam "full" porque ainda contam o O6, que acabou de morrer.
+        O O7 não se pode ligar logo ao O10 (ilha): volta a tentar o O4/O5, que entretanto libertam a vaga."""
+        repair = self.make_repair({"O10": 0.0001, "O4": 0.0004, "O5": 0.0002}, accepts={"O4", "O5", "O10"},
+                                  degrees={"O10": 1, "O4": 4, "O5": 4})
+        self.neighbors.full_until = {"O5": 2, "O4": 2}
+        with mock.patch.object(config, "REPAIR_FULL_WAIT", 2.0), mock.patch.object(config, "REPAIR_FULL_RETRY", 0.01):
+            repair.repair()
+        self.assertEqual(self.neighbors.attempts, ["O5", "O4", "O5", "O4", "O5"])
+        self.assertNotIn("O10", self.neighbors.attempts)
+
+    def test_island_candidate_used_after_waiting(self):
+        """Se os candidatos seguros continuarem cheios durante REPAIR_FULL_WAIT, usa o suspeito."""
+        repair = self.make_repair({"O2": 0.001, "O3": 0.010}, accepts={"O2"}, degrees={"O2": 1, "O3": 3})
+        with mock.patch.object(config, "REPAIR_FULL_WAIT", 0.1), mock.patch.object(config, "REPAIR_FULL_RETRY", 0.02):
+            start = time.monotonic()
+            repair.repair()
+        self.assertGreaterEqual(time.monotonic() - start, 0.1)
+        self.assertEqual(self.neighbors.attempts[-1], "O2")
+        self.assertGreater(self.neighbors.attempts.count("O3"), 1)
         self.assertEqual(self.exhausted, [])
 
     def test_unreachable_candidate_is_not_tried(self):
@@ -351,8 +382,8 @@ class RepairIntegrationTest(unittest.TestCase):
         # Se falhar, a mensagem mostra o estado e o log de cada nó
         self.assertTrue(wait_until(lambda: [n.id for n in o10.state.up_neighbors()] == ["O6"]),
                         self.diagnose(o10, o4, o6))
-        self.assertTrue(wait_until(lambda: o4.state.get_neighbor("O10") is None))
-        self.assertTrue(wait_until(lambda: logged_in(o4, "O10 saiu")))
+        self.assertTrue(wait_until(lambda: o4.state.get_neighbor("O10") is None), self.diagnose(o10, o4, o6))
+        self.assertTrue(wait_until(lambda: logged_in(o4, "O10 saiu")), self.diagnose(o10, o4, o6))
 
     def test_r6_full_node_reconnects_to_static_as_soon_as_dynamic_edge_leaves(self):
         """Caso do R6 (erro 8), com X_MAX = 2: O4 está cheio com O2 (estático) e O7 (dinâmico,

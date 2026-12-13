@@ -16,16 +16,14 @@
   abstract: [
     Este artigo apresenta um protótipo de serviço _Over the Top_ para entrega de vídeo em tempo real a
     vários clientes, através de uma rede _overlay_ aplicacional testada no emulador CORE. Um
-    _bootstrapper_ indica a cada nó os seus vizinhos; depois disso, a _overlay_ é mantida de forma
-    distribuída, com monitorização contínua das ligações e reparação dos nós que ficam isolados. O custo
-    de cada ligação combina atraso, _jitter_, perda e capacidade, medidos com _probes_. Cada servidor
-    anuncia as suas _streams_ por inundação controlada, e os clientes ativam árvores de distribuição por
-    fluxo com estado temporário, sem ciclos e com uma única cópia do fluxo por ligação. As mudanças de rota
-    usam histerese e _make-before-break_, e a falha da Origem de um fluxo provoca uma troca imediata para
-    o melhor candidato. Todo o tráfego usa UDP, com um transporte fiável próprio para o controlo. Nos
-    testes com dois servidores e quatro _streams_, as mudanças de rota por degradação e os _crashes_ de nós
-    intermédios não interromperam o vídeo, e o custo completo evitou uma ligação sem capacidade que uma
-    métrica só de latência escolhia.
+    _bootstrapper_ indica a cada nó os seus vizinhos; depois, a _overlay_ é mantida de forma distribuída,
+    com monitorização das ligações e reparação dos nós isolados. O custo de cada ligação combina atraso,
+    _jitter_, perda e largura de banda, medidos com _probes_ e com o próprio tráfego. Os servidores anunciam
+    as _streams_ e os clientes ativam árvores de distribuição por fluxo, com estado temporário, sem ciclos
+    e com uma só cópia do fluxo por ligação. As mudanças de rota usam histerese e _make-before-break_.
+    Todo o tráfego usa UDP, com um transporte fiável próprio para o controlo. Nos testes, as mudanças de
+    rota e os _crashes_ de nós com alternativa não interromperam o vídeo, e o custo completo evitou
+    ligações sem capacidade que uma métrica só de latência escolhia.
   ],
   keywords: ("Overlay", "Multicast aplicacional", "Streaming", "OTT", "CORE"),
 )

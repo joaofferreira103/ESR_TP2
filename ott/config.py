@@ -78,6 +78,9 @@ CANDIDATE_EXPIRY = 60.0          # s: candidato (vizinho de um vizinho) sem atua
 REPAIR_PROBES = 3                # probes: nº de probes usados para medir o RTT a cada candidato
 REPAIR_TIMEOUT = 2.0             # s: espera máxima pelas respostas dos candidatos (medidos em paralelo;
                                  #    tolera candidatos com RTT até 2 s)
+REPAIR_FULL_WAIT = 4.0           # s: se nenhum candidato seguro aceitar (cheios: ainda contam o nó que falhou),
+                                 #    volta a tentá-los durante este tempo (DEAD_TIMEOUT + 1) antes de um suspeito
+REPAIR_FULL_RETRY = 0.5          # s: intervalo entre essas novas tentativas
 REPAIR_RETRY_INTERVAL = 5.0       # s: intervalo entre tentativas de reparação enquanto o nó estiver isolado
 
 # --- Encaminhamento ---

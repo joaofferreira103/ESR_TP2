@@ -119,7 +119,7 @@ Além disso:
 
 1. Mede o RTT a todos os candidatos ao mesmo tempo, com 3 probes cada (`REPAIR_PROBES`), esperando no máximo 2 s (`REPAIR_TIMEOUT`; antes eram 0,5 s por candidato, medidos um a um, e um candidato com RTT acima de 0,5 s era dado como morto).
 2. Ordena os que responderam e envia HELLO ao melhor.
-3. Se for rejeitado (`HELLO_REJECT`), tenta o seguinte.
+3. Se for rejeitado (`HELLO_REJECT`), tenta o seguinte. Se todos os candidatos seguros recusarem, volta a tentá-los durante `REPAIR_FULL_WAIT` (4 s) antes de usar um suspeito: podem estar cheios só porque ainda não detetaram a falha.
 4. Liga-se a um só, porque depois disso já não está isolado.
 5. Se nenhum aceitar, volta ao bootstrapper, o que equivale a um novo arranque, e tenta de novo a cada 5 s (`REPAIR_RETRY_INTERVAL`) enquanto estiver isolado.
 
@@ -208,6 +208,7 @@ Os valores são iniciais e **ainda não foram afinados com testes**. A justifica
 | `CANDIDATE_EXPIRY` | 60 s | 12 períodos de gossip: sobrevive à morte de quem os indicou sem guardar nós mortos para sempre |
 | `REPAIR_PROBES` | 3 | Alguns probes chegam para ordenar candidatos |
 | `REPAIR_TIMEOUT` | 2 s | Candidatos medidos em paralelo: só um candidato morto faz esperar, e uma só vez, este tempo; tolera RTT até 2 s |
+| `REPAIR_FULL_WAIT` | 4 s | Candidatos que recusam "full" podem ainda contar o nó que falhou: tentá-los de novo (de 0,5 em 0,5 s) durante DEAD_TIMEOUT + 1 antes de um candidato suspeito (ilha) |
 | `REPAIR_RETRY_INTERVAL` | 5 s | O mesmo ritmo das novas tentativas aos vizinhos originais |
 | `X_MAX` | 4 | Acima disso o controlo cresce sem ganho relevante numa rede de cerca de 10 nós |
 
