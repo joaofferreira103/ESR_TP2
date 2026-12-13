@@ -125,6 +125,7 @@ Voltar a pôr Delay = 0 no fim.
 
 | Teste | Data | Resultado | Notas |
 |---|---|---|---|
+| Unitários na VM | 2026-12-13 | 338/339 à 1.ª; T8 isolado 20/20 OK | `test_t8_dynamic_edge_closed_when_static_neighbor_returns` falhou 1 vez: o O4 tirou o O10 por fecho do canal, sem registar "O10 saiu" (LEAVE). A aresta fecha na mesma; corrida rara entre LEAVE e CLOSE, não reproduzida |
 | P1 passo 1 (poda parcial) | | | |
 | P1 passo 2 (poda de ramo) | | | |
 | P1 passo 3 (sem clientes) | | | |
