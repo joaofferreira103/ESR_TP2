@@ -134,7 +134,7 @@ Voltar a pôr Delay = 0 no fim.
 | P2 crash O6 | 2026-12-13 | FALHOU → corrigido (por repetir) | logs_testes/P2_crash. O7 deteta o O6 por ICMP (14:35:02.062) e repara 1 ms depois: O5 e O4 recusam "full" (ainda contam o O6, morto há 4 ms); liga-se ao O10, que ficara para o fim (suspeito) e ainda não tinha detetado a falha. Ilha {O7, O10} sem rotas até o O6 voltar (45 s sem vídeo nos dois). Correção: REPAIR_FULL_WAIT (repair.py) |
 | P2 crash O6 (depois da correção) | 2026-12-13 | OK | logs_testes/P2_crash2. O10 deteta a falha por ICMP (14:42:00.318) e liga-se ao O5 6 ms depois; o O7 (.436) recebe "full" do O5 (já ocupado pelo O10) e liga-se ao O4 em 30 ms; ninguém escolhe o outro cliente. Vídeo: O7 1 interrupção de 250 ms e 1 quadro perdido; O10 sem interrupções (1 quadro perdido, 1 congelado). Volta do O6 (14:42:39): os dois religam-se ao O6 e fecham as arestas dinâmicas; O7 1 interrupção de 118 ms, O10 nenhuma |
 | P2 volta do O6 | 2026-12-13 | OK | ver a linha anterior; a troca de volta para o O6 não é make-before-break (a aresta dinâmica fecha logo), daí os 118 ms no O7 |
-| P2 sair O6 | | | |
+| P2 sair O6 | 2026-12-13 | OK | logs_testes/P2_sair. LEAVE do O6 (14:52:09.025): O10 liga-se ao O5 em 12 ms; O7 recebe "full" do O5 e liga-se ao O4 em 17 ms; nenhuma ilha. Vídeo: O7 1 interrupção de 129 ms, O10 1 de 20 ms, 0 perdas. Volta do O6 (14:52:50): arestas dinâmicas fechadas, topologia do ficheiro. Às 14:52:15 os dois clientes deram o link novo como "saturado" (73–78 % dos quadros, jitter 27 ms nos dois ao mesmo tempo, com servidores diferentes: paragem da VM, não do link); recuperou em 1 s, sem troca de rota |
 | P2 freeze O6 | | | |
 | P3 sem atraso | | DATA em 60 s: | |
 | P3 com 700 ms | | DATA em 60 s: | |
