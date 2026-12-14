@@ -11,7 +11,7 @@ import unittest
 from ott import config
 from ott.metrics import LinkMetrics
 from ott.protocol import control
-from ott.routing import (LOCAL, RENEWAL, RoutingService, RoutingTable, improves_enough)
+from ott.routing import (LOCAL, RENEWAL, Action, RoutingService, RoutingTable, improves_enough)
 from ott.scheduler import Scheduler
 from ott.state import Neighbor, NodeState
 from tests.test_metrics import _TestNode, free_control_port as free_port, free_udp_port
@@ -486,6 +486,18 @@ class PassiveBandwidthServiceTest(unittest.TestCase):
         service.check_bandwidth(now=5.0)
         self.assertIsNotNone(metrics["O2"].available)
         self.assertIsNone(metrics["O5"].available)
+
+    def test_activate_restarts_the_passive_window(self):
+        # Um ACTIVATE (não renovação) para um vizinho esquece os pacotes antigos do fluxo nesse link
+        service, neighbors = make_service("O3", up=("O2", "O5"))
+        metrics = LinkMetrics(now=0.0)
+        metrics.record_data_bytes(9000, 0.0, "O1/filmeA")
+        service.state.link_metrics["O2"] = metrics
+        service._send_actions([Action(control.ACTIVATE, "O2", "O1/filmeA", "mudança de Origem")])
+        self.assertEqual(metrics.delivered_fraction({"O1/filmeA"}, 0.1), 0)
+        metrics.record_data_bytes(9000, 0.2, "O1/filmeA")
+        service._send_actions([Action(control.ACTIVATE, "O2", "O1/filmeA", RENEWAL)])
+        self.assertGreater(metrics.delivered_fraction({"O1/filmeA"}, 0.3), 0)
 
 
 class ServiceTest(unittest.TestCase):

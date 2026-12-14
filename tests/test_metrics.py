@@ -266,6 +266,24 @@ class PassiveBandwidthTest(unittest.TestCase):
         self.assertIsNone(m.update_passive({FLOW}, now))
         self.assertIsNone(m.bandwidth(now))
 
+    def test_route_that_leaves_and_comes_back_is_not_saturated(self):
+        # Topologia complexa: a rota sai do link (dados por outro vizinho) e volta 2 s depois, antes de a
+        # janela esvaziar. O buraco era contado como quadros perdidos (falso "saturado" com 28%).
+        m = LinkMetrics(now=0.0)
+        receive(m, 0.0, 6.0, self.FULL)
+        m.reset_flow(FLOW)                     # ACTIVATE de volta a este vizinho, às 8 s
+        now = receive(m, 8.05, 8.25, self.FULL)
+        self.assertIsNone(m.update_passive({FLOW}, now))
+        now = receive(m, 8.25, 11.5, self.FULL)
+        self.assertIsNone(m.update_passive({FLOW}, now))
+        self.assertIsNone(m.bandwidth(now))
+
+    def test_saturation_is_still_detected_after_a_reset(self):
+        m = LinkMetrics(now=0.0)
+        m.reset_flow(FLOW)
+        now = receive(m, 0.0, 4.0, 13)
+        self.assertEqual(m.update_passive({FLOW}, now), "saturated")
+
     def test_saturated_link_gets_the_measured_bandwidth(self):
         m = LinkMetrics(now=0.0)
         now = receive(m, 0.0, 5.0, 13)          # 65% dos quadros: um link de 1 Mbps com vídeo de 1,5
