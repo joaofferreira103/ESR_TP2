@@ -179,6 +179,14 @@ class LinkMetrics:
                 self._flow_start[flow] = now        # recomeço da receção deste fluxo
             packets.append(now)
 
+    def reset_flow(self, flow):
+        """O fluxo passa (ou volta) a ser pedido a este vizinho (ACTIVATE que não é renovação): esquece os
+        pacotes de antes, e a janela da avaliação passiva recomeça no primeiro pacote que chegar.
+        Sem isto, uma rota que saía do link e voltava antes de a janela esvaziar contava o tempo em que
+        o fluxo esteve noutro link como quadros perdidos, e dava um falso "saturado"."""
+        self._flow_packets.pop(flow, None)
+        self._flow_start.pop(flow, None)
+
     def update_passive(self, flows, now):
         """Avaliação passiva da largura de banda, com os fluxos que este nó recebe agora por este link
         (rotas ativas com este vizinho como Origem). Devolve "saturated", "recovered", "expired" ou None

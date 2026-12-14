@@ -859,6 +859,12 @@ class RoutingService:
     def _send_actions(self, actions):
         """Envia os ACTIVATE/DEACTIVATE pedidos pela tabela (fora do lock)."""
         for action in actions:
+            if action.kind == control.ACTIVATE and action.reason != RENEWAL:
+                # O fluxo começa (ou volta) a vir deste vizinho: a medição passiva recomeça do zero
+                with self.state.lock:
+                    metrics = self.state.link_metrics.get(action.neighbor)
+                    if metrics is not None:
+                        metrics.reset_flow(action.flow)
             sent = self.neighbors.send_to(action.neighbor, control.make_msg(action.kind, self.state.node_id,
                                                                             flow=action.flow))
             text = f"{action.kind} {action.flow} -> {action.neighbor} ({action.reason})"
